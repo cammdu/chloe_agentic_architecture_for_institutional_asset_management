@@ -242,6 +242,24 @@ if __name__ == "__main__":
                 print(f"- {artifact_name}: {path}")
 ```
 
+## Regime elimination model
+
+`agent_regime_elimination.py` estimates the macro regime by ruling regimes out rather than proving one. It keeps a probability on each of five regimes (Expansion, Late-cycle, Slowdown, Recession, Recovery) so the portfolio can hedge across the survivors.
+
+- **Data:** 16 free FRED series from 1959, each used only after its publication date.
+- **Labels:** NBER recession months; otherwise the CBO output gap (level and 12-month direction), with a 6-month minimum episode length.
+- **Soft vetoes:** each indicator has a Student-t likelihood per regime. A reading far outside a regime's history makes that regime very unlikely, never impossible.
+- **Change size:** a reading moves the model in proportion to how big its change is compared with the indicator's own past changes.
+- **Monthly filter:** the regime probabilities carry over from month to month through a transition matrix. Six indicator families each count once.
+- **Tilt strength:** `(e^(k p) - 1) / (e^k - 1)`, which stays small while the model is uncertain.
+
+Run `python agent_regime_elimination.py` to write `data/regime_elimination/`:
+- `regime_state.json`: the latest probabilities, which regimes are ruled out, the survivors, tilt strengths and per-indicator readings.
+- The monthly probability history.
+- A walk-forward evaluation.
+
+Set `FRED_API_KEY` (free) to widen each likelihood by the indicator's revision noise, measured from first-release data. Without the key, revision noise is taken as zero.
+
 ## Output Structure
 
 The pipeline returns a master dictionary containing the absolute paths to the generated artifacts, serialized to disk under the unique `run_outputs/cycle_{timestamp}_{uuid}/` directory:
