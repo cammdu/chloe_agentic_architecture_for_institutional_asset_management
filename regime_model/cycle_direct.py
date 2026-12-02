@@ -131,3 +131,28 @@ def forecast(X: pd.DataFrame, params: DirectParams, decision_month: pd.Timestamp
     gap = (decision_month.year - last.year) * 12 + (decision_month.month - last.month)
     x = params.design(X.iloc[[-1]])[0]
     return {h: params.predict(x, gap + h) for h in horizons}
+
+
+# =============================================================================
+# Ensemble with calibrated persistence (Chloe, 2 Dec 2026; kept after the 1980-2014 test:
+# weighted log loss 1.171 vs 1.306 direct and 1.310 persistence, DM p = 0.04 and 0.008)
+# =============================================================================
+#     persistence  p_pers(k | j) = (n_jk + 1) / (n_j + 4),  j = last known label (at d - 24 months),
+#                  n_jk = known pairs (s, s + 24 + h) with phase j at s and k at s + 24 + h
+#     ensemble     p = 0.5 p_direct + 0.5 p_pers          (linear opinion pool, fixed weights)
+ENSEMBLE_WEIGHT = 0.5
+
+
+def persistence(known_phase: pd.Series, h: int, lag_months: int) -> np.ndarray:
+    """Calibrated persistence forecast for decision month + h, from labels known on the decision date."""
+    K = len(PHASES)
+    y = known_phase.map(PHASES.index).to_numpy()
+    g = lag_months + h
+    a, b = y[:-g], y[g:]
+    N = np.ones((K, K)) + np.array([[np.sum((a == i) & (b == j)) for j in range(K)] for i in range(K)])
+    return N[y[-1]] / N[y[-1]].sum()
+
+
+def ensemble(p_direct: Dict[int, np.ndarray], known_phase: pd.Series, lag_months: int) -> Dict[int, np.ndarray]:
+    return {h: ENSEMBLE_WEIGHT * p + (1 - ENSEMBLE_WEIGHT) * persistence(known_phase, h, lag_months)
+            for h, p in p_direct.items()}

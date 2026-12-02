@@ -2,7 +2,7 @@
 
 Outputs in out_dir:
   macro-view.json     Ang's macro agent artifact, via agent_tools.write_macro_view_json:
-                        regime      = argmax_j P_cycle(j) at h = 0   (P_cycle from cycle_direct.forecast)
+                        regime      = argmax_j P_cycle(j) at h = 0   (P_cycle = 0.5 cycle_direct.forecast + 0.5 persistence)
                         confidence  = that probability (a calibrated posterior, not a softmax of points)
                         scores      = s_g, s_pi, s_pol, s_fc in [-3, 3]:
                           s_g   = clip( mean(f_{T-2..T}) / sd(f history) )        latent activity factor
@@ -99,7 +99,10 @@ def run(as_of: str | pd.Timestamp, out_dir: str | Path = "data/regime_model/late
     # cycle
     e, _ = inputs.cycle_evidence(store, d, params["factor"])
     drv = inputs.drivers(store, d)
-    p_cyc = cd.forecast(cd.feature_frame(e, drv), params["cycle"], month, HORIZONS)
+    p_direct = cd.forecast(cd.feature_frame(e, drv), params["cycle"], month, HORIZONS)
+    key_now = ak.cycle_key(*[store.as_of(s, d) for s in ("GDPC1", "GDPPOT", "USREC", "USARECM")])["phase"]
+    known = key_now[key_now.index <= d - pd.DateOffset(months=ak.LABEL_LAG_MONTHS)]
+    p_cyc = cd.ensemble(p_direct, known, ak.LABEL_LAG_MONTHS)           # 0.5 direct + 0.5 persistence
     # cells
     cells = {h: joint_probs(p_cyc[h], p_high[h]) for h in HORIZONS}
     conf_set = [CELLS[i] for i in conformal_set(cells[0], ALPHA)]

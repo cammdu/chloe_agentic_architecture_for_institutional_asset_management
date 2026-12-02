@@ -9,10 +9,14 @@ Benchmarks computed here from the answer key, using only labels known at each de
     climatology   p(k) = share of phase k among known labels
     persistence   p(k | last known label j) = (n_jk + 1) / (n_j + 4), n_jk = known pairs (s, s + 24 + h)
                   with phase j at s and k at s + 24 + h   (the best a "same as last known" rule can do)
+    Ensemble 50/50 (Chloe, 2 Dec 2026)   p = 0.5 p_direct + 0.5 p_persistence   (linear opinion pool, per
+                  horizon; weights fixed, not fitted)
 Metrics (scoring.py): log loss per horizon, weighted score 0.2 L0 + 0.5 L1 + 0.3 L3, skill vs
 climatology, top-pick hit rate, multiclass Brier and worst one-vs-rest ECE at h = 1, and a
 Diebold-Mariano test of each model's monthly weighted loss against the locked-in model
 (Newey-West, at least 3 lags).
+Regime-transition months: target months within 3 months of a phase change in the key, i.e. key(t) differs
+from key(t-3) or from key(t+3) (per horizon, on the target month). All other target months are stable.
 """
 import sys
 from pathlib import Path
@@ -61,9 +65,19 @@ def main():
     P = {name: {h: probs(pd.read_csv(D / f, index_col=0, parse_dates=True), h) for h in H} for name, f in runs.items()}
     idx = pd.read_csv(D / runs["Direct Bayesian (locked in)"], index_col=0, parse_dates=True).index
     P.update(benchmarks(idx, key))
+    P["Ensemble 50/50 direct + persistence"] = {h: 0.5 * P["Direct Bayesian (locked in)"][h]
+                                                + 0.5 * P["Persistence (last known label)"][h] for h in H}
     Y = {h: np.array([ak.PHASES.index(key[d + pd.offsets.MonthEnd(h)] if h else key[d]) for d in idx]) for h in H}
     loss = {n: sum(sc.WEIGHTS[h] * -np.log(np.maximum(P[n][h][np.arange(len(idx)), Y[h]], 0.002)) for h in H) for n in P}
     clim = loss["Climatology"].mean()
+    trans = {}
+    for h in H:
+        tgt = idx + pd.offsets.MonthEnd(h) if h else idx
+        k0 = key.reindex(tgt).to_numpy()
+        kb = key.reindex(tgt - pd.offsets.MonthEnd(3)).to_numpy()
+        ka = key.reindex(tgt + pd.offsets.MonthEnd(3)).to_numpy()
+        trans[h] = (k0 != kb) | (k0 != ka)
+    per_h = {n: {h: -np.log(np.maximum(P[n][h][np.arange(len(idx)), Y[h]], 0.002)) for h in H} for n in P}
     rows = []
     for n in P:
         r = {"model": n}
@@ -75,6 +89,8 @@ def main():
         r["Brier h1"] = sc.brier(P[n][1], Y[1])
         r["worst ECE h1"] = max(sc.ece_one_vs_rest(P[n][1][:, k], (Y[1] == k).astype(float)) for k in range(K))
         r["changes/yr h0"] = sc.changes_per_year(P[n][0])
+        r["transition"] = sum(sc.WEIGHTS[h] * per_h[n][h][trans[h]].mean() for h in H)
+        r["stable"] = sum(sc.WEIGHTS[h] * per_h[n][h][~trans[h]].mean() for h in H)
         dm = sc.diebold_mariano(loss[n], loss["Direct Bayesian (locked in)"], h=3)
         r["DM vs locked-in"], r["p"] = dm["dm"], dm["p_value"]
         for a, b in (("1980", "1985"), ("1986", "1995"), ("1996", "2005"), ("2006", "2014")):
@@ -85,6 +101,7 @@ def main():
     out.to_csv(D / "compare_cycle_dev.csv")
     pd.set_option("display.width", 250)
     print(out.round(3).to_string())
+    print("transition share of months (h=1):", round(float(trans[1].mean()), 3))
 
 
 if __name__ == "__main__":
