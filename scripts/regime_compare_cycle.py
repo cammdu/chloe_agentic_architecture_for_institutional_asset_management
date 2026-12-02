@@ -1,0 +1,91 @@
+"""Compare cycle-phase forecasters on the development window (1980-2014). Holdout sealed.
+
+Inputs: walk-forward outputs of scripts/regime_eval_cycle.py
+    eval_cycle_dev_direct_v1.csv   direct Bayesian multinomial logit, fixed prior (the locked-in model)
+    eval_cycle_dev_markov.csv      Markov-switching model (cycle_model.py)
+    eval_cycle_dev_halfcauchy.csv  direct model with a half-Cauchy hyperprior (rejected, for the record)
+Benchmarks computed here from the answer key, using only labels known at each decision date
+(label lag 24 months):
+    climatology   p(k) = share of phase k among known labels
+    persistence   p(k | last known label j) = (n_jk + 1) / (n_j + 4), n_jk = known pairs (s, s + 24 + h)
+                  with phase j at s and k at s + 24 + h   (the best a "same as last known" rule can do)
+Metrics (scoring.py): log loss per horizon, weighted score 0.2 L0 + 0.5 L1 + 0.3 L3, skill vs
+climatology, top-pick hit rate, multiclass Brier and worst one-vs-rest ECE at h = 1, and a
+Diebold-Mariano test of each model's monthly weighted loss against the locked-in model
+(Newey-West, at least 3 lags).
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from regime_model import answer_keys as ak, scoring as sc  # noqa: E402
+from regime_model.pit_data import PointInTimeStore  # noqa: E402
+
+D = Path("data/regime_model")
+H = (0, 1, 3)
+K = len(ak.PHASES)
+
+
+def probs(df, h):
+    return df[[f"p_{p}_h{h}" for p in ak.PHASES]].to_numpy()
+
+
+def benchmarks(index, key):
+    y = key.map(ak.PHASES.index)
+    out = {"Climatology": {}, "Persistence (last known label)": {}}
+    for h in H:
+        pc, pp = [], []
+        for d in index:
+            cut = d - pd.DateOffset(months=ak.LABEL_LAG_MONTHS)
+            known = y[y.index <= cut]
+            c = np.bincount(known, minlength=K).astype(float)
+            c = np.maximum(c / c.sum(), 0.002); pc.append(c / c.sum())
+            g = ak.LABEL_LAG_MONTHS + h
+            a, b = known.to_numpy()[:-g], known.to_numpy()[g:]
+            N = np.ones((K, K)) + np.array([[np.sum((a == i) & (b == j)) for j in range(K)] for i in range(K)])
+            pp.append(N[known.iloc[-1]] / N[known.iloc[-1]].sum())
+        out["Climatology"][h] = np.array(pc)
+        out["Persistence (last known label)"][h] = np.array(pp)
+    return out
+
+
+def main():
+    store = PointInTimeStore()
+    today = pd.Timestamp.today().normalize()
+    key = ak.cycle_key(*[store.as_of(s, today) for s in ("GDPC1", "GDPPOT", "USREC", "USARECM")])["phase"]
+    runs = {"Direct Bayesian (locked in)": "eval_cycle_dev_direct_v1.csv", "Markov switching": "eval_cycle_dev_markov.csv",
+            "Direct, half-Cauchy prior": "eval_cycle_dev_halfcauchy.csv"}
+    P = {name: {h: probs(pd.read_csv(D / f, index_col=0, parse_dates=True), h) for h in H} for name, f in runs.items()}
+    idx = pd.read_csv(D / runs["Direct Bayesian (locked in)"], index_col=0, parse_dates=True).index
+    P.update(benchmarks(idx, key))
+    Y = {h: np.array([ak.PHASES.index(key[d + pd.offsets.MonthEnd(h)] if h else key[d]) for d in idx]) for h in H}
+    loss = {n: sum(sc.WEIGHTS[h] * -np.log(np.maximum(P[n][h][np.arange(len(idx)), Y[h]], 0.002)) for h in H) for n in P}
+    clim = loss["Climatology"].mean()
+    rows = []
+    for n in P:
+        r = {"model": n}
+        for h in H:
+            r[f"LL h{h}"] = sc.log_loss(P[n][h][np.arange(len(idx)), Y[h]])
+        r["weighted"] = loss[n].mean()
+        r["skill vs clim"] = 1 - r["weighted"] / clim
+        r["hit rate h1"] = float(np.mean(P[n][1].argmax(1) == Y[1]))
+        r["Brier h1"] = sc.brier(P[n][1], Y[1])
+        r["worst ECE h1"] = max(sc.ece_one_vs_rest(P[n][1][:, k], (Y[1] == k).astype(float)) for k in range(K))
+        r["changes/yr h0"] = sc.changes_per_year(P[n][0])
+        dm = sc.diebold_mariano(loss[n], loss["Direct Bayesian (locked in)"], h=3)
+        r["DM vs locked-in"], r["p"] = dm["dm"], dm["p_value"]
+        for a, b in (("1980", "1985"), ("1986", "1995"), ("1996", "2005"), ("2006", "2014")):
+            m = (idx >= a) & (idx <= f"{b}-12-31")
+            r[f"{a}-{b[2:]}"] = loss[n][m].mean()
+        rows.append(r)
+    out = pd.DataFrame(rows).set_index("model")
+    out.to_csv(D / "compare_cycle_dev.csv")
+    pd.set_option("display.width", 250)
+    print(out.round(3).to_string())
+
+
+if __name__ == "__main__":
+    main()

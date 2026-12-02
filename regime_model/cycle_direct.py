@@ -18,26 +18,17 @@ One model per lead L in 0..MAX_LEAD.
 
 Likelihood (multinomial logit, reference class K = Recession has beta_K = 0):
     P(y = k | x) = exp(x beta_k) / sum_j exp(x beta_j)
-Prior (version 2, Chloe 2 Dec 2026: reliance on climatology falls as historical evidence accumulates):
-    intercepts   beta_0k ~ N(0, 100)
-    slopes       beta_jk ~ N(0, tau^2),   tau ~ half-Cauchy(0, 1)   (standard weakly informative hyperprior,
-                                                                    Gelman 2006; features are standardised)
-    With all slopes at 0 the model is a constant per class, i.e. climatology. tau is learned at each
-    refit: a short or unpredictive history keeps it small and forecasts near climatology; it grows only
-    as the evidence shows the features predict.
-    Half-Cauchy by its scale-mixture form (Makalic and Schmidt 2016), so every step stays exact Gibbs:
-        tau^2 | nu ~ InvGamma(1/2, 1/nu),   nu ~ InvGamma(1/2, 1/A^2),   A = 1
+Prior: beta_k ~ N(0, diag(100, 0.3, ..., 0.3))  (diffuse intercept; slopes shrunk, variance 0.3 fixed
+before any evaluation and never tuned).
 
 Gibbs by Polya-Gamma augmentation (Polson, Scott and Windle 2013, Section 3.3), class by class:
     C_ik     = log sum_{j != k} exp(x_i beta_j)
     eta_ik   = x_i beta_k - C_ik
     omega_ik ~ PG(1, eta_ik)
     kappa_ik = 1{y_i = k} - 1/2
-    V_k      = (X' Omega_k X + B0^-1)^-1,   B0 = diag(100, tau^2, ..., tau^2)
+    V_k      = (X' Omega_k X + B0^-1)^-1
     m_k      = V_k X' (kappa_k + Omega_k C_k)
     beta_k   ~ N(m_k, V_k)
-    tau^2    ~ InvGamma((S + 1)/2, 1/nu + sum_{j>=1, k<K} beta_jk^2 / 2),   S = (P-1)(K-1) slopes
-    nu       ~ InvGamma(1, 1 + 1/tau^2)                                         (A = 1)
 Prediction averages over the M kept draws:  P(k | x) = (1/M) sum_m softmax(x B_m)_k, floored at 0.002
 and renormalised.
 """
@@ -54,7 +45,7 @@ from .answer_keys import PHASES
 from .polya_gamma import pg1
 
 FEATURES = ("f", "f3", "f12", "gap_u", "dgap_u", "du12", "curve", "spread", "nfci")
-HALF_CAUCHY_SCALE = 1.0
+PRIOR_VAR_SLOPE = 0.3
 PRIOR_VAR_INTERCEPT = 100.0
 MAX_LEAD = 6
 FLOOR = 0.002
@@ -73,16 +64,14 @@ def feature_frame(e: pd.DataFrame, drivers: pd.DataFrame) -> pd.DataFrame:
 
 def fit_mlogit(X: np.ndarray, y: np.ndarray, K: int, seed: int, n_iter: int = 2000, burn: int = 500,
                thin: int = 5) -> np.ndarray:
-    """PG Gibbs for the multinomial logit with a learned slope variance tau^2 (half-Cauchy on tau).
-    X: (n, P) with intercept column first. Returns (draws, P, K)."""
+    """PG Gibbs for the multinomial logit. X: (n, P) with intercept column first. Returns (draws, P, K)."""
     rng = np.random.default_rng(seed)
     n, P = X.shape
-    tau2, nu = 1.0, 1.0
+    B0inv = np.diag(1.0 / np.r_[PRIOR_VAR_INTERCEPT, np.full(P - 1, PRIOR_VAR_SLOPE)])
     B = np.zeros((P, K))
     Y = np.eye(K)[y]
     keep = []
     for it in range(n_iter):
-        B0inv = np.diag(1.0 / np.r_[PRIOR_VAR_INTERCEPT, np.full(P - 1, tau2)])
         for k in range(K - 1):                                   # class K-1 is the reference (beta = 0)
             Z = X @ B
             C = logsumexp(np.delete(Z, k, axis=1), axis=1)      # C_ik
@@ -94,9 +83,6 @@ def fit_mlogit(X: np.ndarray, y: np.ndarray, K: int, seed: int, n_iter: int = 20
             rhs = X.T @ (kappa + om * C)
             mean = np.linalg.solve(L.T, np.linalg.solve(L, rhs))
             B[:, k] = mean + np.linalg.solve(L.T, rng.standard_normal(P))
-        slopes = B[1:, :K - 1]
-        tau2 = 1.0 / rng.gamma((slopes.size + 1) / 2.0, 1.0 / (1.0 / nu + 0.5 * np.sum(slopes ** 2)))
-        nu = 1.0 / rng.gamma(1.0, 1.0 / (1.0 / HALF_CAUCHY_SCALE ** 2 + 1.0 / tau2))
         if it >= burn and (it - burn) % thin == 0:
             keep.append(B.copy())
     return np.asarray(keep)
@@ -134,8 +120,7 @@ def fit_direct(X: pd.DataFrame, phase: pd.Series, seed: int = 20261202, leads: S
         y = y_all.reindex(target)
         ok = y.notna().to_numpy()
         D = p.design(X.loc[ok])
-        yi = y.to_numpy()[ok].astype(int)
-        p.draws[L] = fit_mlogit(D, yi, len(PHASES), seed + L, n_iter, burn, thin)
+        p.draws[L] = fit_mlogit(D, y.to_numpy()[ok].astype(int), len(PHASES), seed + L, n_iter, burn, thin)
     return p
 
 
