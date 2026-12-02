@@ -247,7 +247,8 @@ if __name__ == "__main__":
 `agent_regime_elimination.py` estimates the macro regime by ruling regimes out rather than proving one. It keeps a probability on each of five regimes (Expansion, Late-cycle, Slowdown, Recession, Recovery) so the portfolio can hedge across the survivors.
 
 - **Data:** 16 free FRED series from 1959, each used only after its publication date.
-- **Labels:** NBER recession months; otherwise the CBO output gap (level and 12-month direction), with a 6-month minimum episode length.
+- **Labels:** published dating, not a model. NBER recession months; otherwise OECD growth-cycle peaks and troughs set the direction (downturn = Late-cycle or Slowdown, upswing = Expansion or Recovery) and the CBO output gap sets the level (above or below potential). OECD stopped publishing its US dates in Sep 2022, so later months use the output gap's 12-month direction. Set `label_source="output_gap"` for the old labels.
+- **Recession vote:** the regime guesser's 2-of-3 rule (CFNAI-MA3 <= -0.70, real-time Sahm >= 0.50pp, Chauvet-Piger >= 50%, each read with its publication lag) counts as one more evidence family, with a categorical likelihood per regime. Turn it off with `use_recession_vote=False`.
 - **Soft vetoes:** each indicator has a Student-t likelihood per regime. A reading far outside a regime's history makes that regime very unlikely, never impossible.
 - **Change size:** a reading moves the model in proportion to how big its change is compared with the indicator's own past changes.
 - **Monthly filter:** the regime probabilities carry over from month to month through a transition matrix. Six indicator families each count once.
@@ -269,6 +270,18 @@ Walk-forward results, January 1980 to August 2026 (560 months, scored against th
 | Average probability on the true regime | 0.454 | 0.456 |
 | Top regime correct | 54.6% | 55.7% |
 | Log score (higher is better) | -1.080 | -1.053 |
+
+Scored against published dating (NBER + OECD, CBO gap for the level split), January 1980 to September 2022, 513 months, four regimes (Slowdown merged into Late-cycle), with first-release data:
+
+| | Old labels | Published labels | Published labels + recession vote |
+|---|---|---|---|
+| Top regime correct | 49.7% | 56.9% | 58.3% |
+| Downturn vs upswing correct | 62.8% | 70.3% | 71.2% |
+| True regime wrongly ruled out | 0.8% | 2.3% | 8.2% |
+| Recession months with P(Recession) >= 50% | 17.2% | 20.7% | 32.8% |
+| Recessions called (of 6) | 1 | 2 | 5 |
+| False recession months | 2 | 3 | 11 |
+| Log score | -1.075 | -1.090 | -1.077 |
 
 `evidence_temperature` stays at 0.25 with first-release data. Over a sweep from 0.15 to 0.5 it gives the best log score; 0.30 scores the same but wrongly rules out the true regime in 4.1% of months.
 

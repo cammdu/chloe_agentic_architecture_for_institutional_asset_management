@@ -196,3 +196,45 @@ def test_first_release_parsing_and_revision_noise():
     out = m.download_first_releases("KEY", ["PAYEMS"], get=fake_get)
     assert calls[0]["output_type"] == "4" and calls[0]["api_key"] == "KEY"
     assert len(out["PAYEMS"]) == 1
+
+
+# --------------------------------------------------------------------------- published labels and recession vote
+
+def test_published_labels_use_nber_then_oecd_direction_then_gap_level():
+    raw = _synthetic_raw()
+    idx = raw["USREC"].index
+    cycle = np.sin(2 * np.pi * np.arange(len(idx)) / 96.0)
+    downturn = pd.Series((np.gradient(cycle) < 0).astype(float), index=idx).loc[:"1999-12-01"]  # stops early, like OECD
+    lab = m.build_regime_labels_published(raw["USREC"], downturn, raw["GDPC1"], raw["GDPPOT"], min_duration=1)
+    rec = m._monthly(raw["USREC"]).reindex(lab.index)
+    assert (lab[rec == 1] == "Recession").all()
+    down = m._monthly(downturn).reindex(lab.index)
+    assert lab[(down == 1) & (rec != 1)].isin(["Late-cycle", "Slowdown"]).all()
+    assert lab[(down == 0) & (rec != 1)].isin(["Expansion", "Recovery"]).all()
+    # after the OECD series ends the labels fall back to the output-gap direction labels
+    fallback = m.build_regime_labels(raw["USREC"], raw["GDPC1"], raw["GDPPOT"], min_duration=1)
+    after = lab.index[lab.index > m._monthly(downturn).index.max()]
+    assert len(after) and (lab[after] == fallback.reindex(after)).all()
+
+
+def test_recession_vote_counts_published_rules_with_lags():
+    idx = pd.date_range("2000-01-01", periods=6, freq="MS")
+    raw = {
+        "CFNAIMA3": pd.Series([0, -1, -1, 0, 0, 0], index=idx, dtype=float),
+        "SAHMREALTIME": pd.Series([0, 0, 0.6, 0.6, 0, 0], index=idx, dtype=float),
+        "RECPROUSM156N": pd.Series([0, 90, 90, 0, 0, 0], index=idx, dtype=float),
+    }
+    v = m.recession_vote_count(raw)
+    # CFNAI and Sahm are read 1 month later, Chauvet-Piger 2 months later
+    assert np.isnan(v.loc["2000-01-31"])          # nothing published yet
+    assert list(v.loc["2000-02-29":].values) == [0.0, 1.0, 3.0, 2.0, 0.0]
+
+
+def test_vote_family_is_a_soft_veto_and_can_be_switched_off():
+    raw = _synthetic_raw()
+    on = m.run_regime_elimination(raw, m.RegimeEliminationParams(vote_uniform_mix=0.25), eval_start="1975-01-31")
+    assert on["model"].vote_probs is not None
+    assert (on["model"].vote_probs.to_numpy() >= 0.25 / 4 - 1e-12).all()
+    assert "recession_vote" in on["state"]
+    off = m.run_regime_elimination(raw, m.RegimeEliminationParams(use_recession_vote=False), eval_start="1975-01-31")
+    assert off["model"].vote_probs is None and "recession_vote" not in off["state"]

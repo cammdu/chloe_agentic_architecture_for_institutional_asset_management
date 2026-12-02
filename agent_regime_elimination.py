@@ -6,10 +6,15 @@
 # portfolio can hedge across them.
 #
 #   Regimes      Expansion, Late-cycle, Slowdown, Recession, Recovery.
-#   Labels       Hindsight answer key: NBER recession months, otherwise the
-#                CBO output gap (level vs 0, direction over 12 months), with a
-#                minimum episode length so labels do not flicker.
-#   Evidence     12 free FRED indicators in 6 families. Each indicator has a
+#   Labels       Hindsight answer key from published dating: NBER recession
+#                months; otherwise OECD growth-cycle peaks and troughs give the
+#                direction (downturn vs upswing) and the CBO output gap gives the
+#                level (above or below potential). OECD stopped publishing in
+#                Sep 2022; later months use the output-gap direction instead.
+#   Evidence     12 free FRED indicators in 6 families, plus the recession vote
+#                (CFNAI-MA3 <= -0.70, real-time Sahm >= 0.50pp, Chauvet-Piger
+#                >= 50%, each read with its publication lag) as a 7th family
+#                with a categorical likelihood per regime. Each indicator has a
 #                Student-t likelihood per regime, fitted on labelled history and
 #                widened by its revision noise. A reading far outside a regime's
 #                range is a soft veto: a likelihood near zero, never exactly 0.
@@ -65,7 +70,21 @@ RAW_SERIES: Dict[str, str] = {
     "GS10": "10-year Treasury yield, monthly (1953)",
     "TB3MS": "3-month Treasury bill, monthly (1934)",
     "PCEPILFE": "Core PCE price index (1959)",
+    "USARECM": "OECD growth-cycle downturn indicator, month after peak through trough (1947-2022)",
+    "RECPROUSM156N": "Chauvet-Piger smoothed recession probability, % (1967)",
 }
+
+# Recession vote (the regime guesser's 2-of-3 rule, agent_macro_regime.py): each indicator fires on
+# its publisher's threshold, read with its publication lag. The vote count (0-3) is one extra
+# evidence family with its own categorical likelihood per regime.
+RECESSION_VOTE_RULES: Tuple[Tuple[str, str, float, int], ...] = (
+    # (FRED id, direction, threshold, publication lag in months)
+    ("CFNAIMA3", "<=", -0.70, 1),
+    ("SAHMREALTIME", ">=", 0.50, 1),
+    ("RECPROUSM156N", ">=", 50.0, 2),
+)
+RECESSION_VOTE_COLUMN: str = "recession_votes"
+RECESSION_VOTE_FAMILY: str = "recession_vote"
 
 
 @dataclass(frozen=True)
@@ -99,6 +118,7 @@ INDICATOR_BY_NAME: Dict[str, Indicator] = {i.name: i for i in INDICATORS}
 @dataclass
 class RegimeEliminationParams:
     label_min_duration_months: int = 6     # shorter non-recession label runs merge into the previous one
+    label_source: str = "nber_oecd"        # "nber_oecd" (published dating) or "output_gap" (gap direction)
     label_lag_months: int = 24             # labels are only known with hindsight: fit on months at least this old
     t_dof: float = 2.0                     # Student-t degrees of freedom (fat tails = softer vetoes)
     shrink_episodes: float = 3.0           # pull each regime's fit toward all months, worth this many episodes
@@ -110,6 +130,10 @@ class RegimeEliminationParams:
     tilt_k: float = 3.0                    # exponential tilt curvature
     transition_prior_count: float = 1.0    # Dirichlet pseudo-count per transition-matrix cell
     revision_noise: Dict[str, float] = field(default_factory=dict)  # per indicator, same units
+    use_recession_vote: bool = True        # add the 2-of-3 recession vote as its own evidence family
+    vote_prior_count: float = 1.0          # Dirichlet pseudo-count per (regime, vote count) cell
+    vote_min_available: int = 2            # vote counted only when at least this many of the 3 are published
+    vote_uniform_mix: float = 0.0          # optional blend of each regime's vote distribution with uniform (softer veto)
 
 
 # =============================================================================
@@ -172,6 +196,31 @@ def point_in_time(panel: pd.DataFrame) -> pd.DataFrame:
     return pit
 
 
+def recession_vote_count(raw: Mapping[str, pd.Series], min_available: int = 2) -> pd.Series:
+    """
+    Point-in-time count (0-3) of recession rules firing at each month-end, each indicator read with its
+    publication lag. NaN where fewer than `min_available` indicators are published.
+    """
+    fires, avail = [], []
+    for sid, op, thr, lag in RECESSION_VOTE_RULES:
+        if sid not in raw or raw[sid] is None or not len(raw[sid]):
+            continue
+        x = _monthly(raw[sid]).shift(lag)
+        fires.append(((x <= thr) if op == "<=" else (x >= thr)) & x.notna())
+        avail.append(x.notna())
+    if not fires:
+        return pd.Series(dtype=float, name=RECESSION_VOTE_COLUMN)
+    idx = fires[0].index
+    for f in fires[1:]:
+        idx = idx.union(f.index)
+    n_fire = sum(f.reindex(idx, fill_value=False).astype(int) for f in fires)
+    n_avail = sum(a.reindex(idx, fill_value=False).astype(int) for a in avail)
+    out = n_fire.astype(float).where(n_avail >= min_available)
+    out.name = RECESSION_VOTE_COLUMN
+    out.index.name = "date"
+    return out
+
+
 def download_raw_series(sources=None) -> Dict[str, pd.Series]:
     """Download every raw series from FRED through the repo's cached downloader (free, no key needed)."""
     if sources is None:
@@ -215,6 +264,37 @@ def _merge_short_runs(labels: pd.Series, min_duration: int, protected: str = "Re
             kept.add(idx[0])
             continue
         lab.loc[idx] = fill
+    return lab
+
+
+def build_regime_labels_published(usrec: pd.Series, oecd_downturn: pd.Series, gdp: pd.Series, potential: pd.Series,
+                                  min_duration: int = 6, start: str = "1960-01-01") -> pd.Series:
+    """
+    Monthly regime labels from published dating, not from any model:
+      Recession   NBER recession month (FRED USREC)
+      Late-cycle  OECD growth-cycle downturn (FRED USARECM), not an NBER recession, CBO output gap >= 0
+      Slowdown    the same with the output gap < 0
+      Expansion   OECD growth-cycle upswing with the output gap >= 0
+      Recovery    the same with the output gap < 0
+    Direction comes from OECD's published peak and trough dates; only the level split (above or below
+    potential) uses the CBO gap. OECD stopped publishing the US chronology in Sep 2022; later months fall
+    back to the output-gap direction labels of build_regime_labels.
+    """
+    gap = output_gap_monthly(gdp, potential)
+    rec = _monthly(usrec).reindex(gap.index)
+    down_src = _monthly(oecd_downturn)
+    down = down_src.reindex(gap.index)
+    lab = pd.Series(np.where(down == 1, np.where(gap >= 0, "Late-cycle", "Slowdown"),
+                             np.where(gap >= 0, "Expansion", "Recovery")), index=gap.index, dtype=object)
+    lab[down.isna()] = None
+    lab[rec == 1] = "Recession"
+    lab = lab.loc[start:]
+    fallback = build_regime_labels(usrec, gdp, potential, min_duration, start)
+    after = lab.index > down_src.dropna().index.max()
+    lab[after] = fallback.reindex(lab.index)[after]
+    lab = _merge_short_runs(lab.dropna(), min_duration)
+    lab.name = "regime"
+    lab.index.name = "date"
     return lab
 
 
@@ -311,6 +391,7 @@ class FittedModel:
     transition: pd.DataFrame                              # rows = from, columns = to
     fitted_through: Optional[pd.Timestamp]
     episodes: Dict[str, int]
+    vote_probs: Optional[pd.DataFrame] = None             # rows = regime, columns = votes 0..3
 
 
 def fit_model(panel: pd.DataFrame, labels: pd.Series, p: RegimeEliminationParams,
@@ -342,10 +423,19 @@ def fit_model(panel: pd.DataFrame, labels: pd.Series, p: RegimeEliminationParams
             scale = math.sqrt(w * scale_r ** 2 + (1 - w) * scale_all ** 2)
             scale = max(scale, p.min_scale_frac * scale_all)
             params[(ind.name, r)] = (loc, math.sqrt(scale ** 2 + rev ** 2))
+    vote_probs = None
+    if p.use_recession_vote and RECESSION_VOTE_COLUMN in panel:
+        v = panel[RECESSION_VOTE_COLUMN].reindex(lab.index)
+        ok = v.notna()
+        if ok.sum() >= 24:
+            vc = pd.crosstab(lab[ok], v[ok].astype(int)).reindex(index=list(REGIMES), columns=range(4)).fillna(0)
+            vc = vc + p.vote_prior_count
+            vote_probs = vc.div(vc.sum(axis=1), axis=0)
+            vote_probs = (1 - p.vote_uniform_mix) * vote_probs + p.vote_uniform_mix / vote_probs.shape[1]
     counts = pd.crosstab(lab.shift(), lab).reindex(index=list(REGIMES), columns=list(REGIMES)).fillna(0)
     counts = counts + p.transition_prior_count
     transition = counts.div(counts.sum(axis=1), axis=0)
-    return FittedModel(params, transition, lab.index.max() if len(lab) else None, episodes)
+    return FittedModel(params, transition, lab.index.max() if len(lab) else None, episodes, vote_probs)
 
 
 def evidence_by_family(row: pd.Series, model: FittedModel, p: RegimeEliminationParams) -> pd.DataFrame:
@@ -360,6 +450,9 @@ def evidence_by_family(row: pd.Series, model: FittedModel, p: RegimeEliminationP
     fams: Dict[str, List[np.ndarray]] = {}
     for name, ll in per_ind.items():
         fams.setdefault(INDICATOR_BY_NAME[name].family, []).append(ll)
+    votes = row.get(RECESSION_VOTE_COLUMN, np.nan)
+    if model.vote_probs is not None and np.isfinite(votes):
+        fams[RECESSION_VOTE_FAMILY] = [np.log(model.vote_probs[int(votes)].reindex(list(REGIMES)).to_numpy())]
     return pd.DataFrame({f: np.mean(lls, axis=0) for f, lls in fams.items()}, index=list(REGIMES)).T
 
 
@@ -514,9 +607,17 @@ def estimate_revision_noise(raw_latest: Mapping[str, pd.Series], raw_first: Mapp
 def run_regime_elimination(raw: Mapping[str, pd.Series], p: Optional[RegimeEliminationParams] = None,
                            eval_start: str = "1980-01-31") -> Dict[str, object]:
     p = p or RegimeEliminationParams()
-    labels = build_regime_labels(raw["USREC"], raw["GDPC1"], raw["GDPPOT"], p.label_min_duration_months)
+    if p.label_source == "nber_oecd" and raw.get("USARECM") is not None and len(raw["USARECM"]):
+        labels = build_regime_labels_published(raw["USREC"], raw["USARECM"], raw["GDPC1"], raw["GDPPOT"],
+                                               p.label_min_duration_months)
+    else:
+        labels = build_regime_labels(raw["USREC"], raw["GDPC1"], raw["GDPPOT"], p.label_min_duration_months)
     pit = point_in_time(build_indicator_panel(raw))
     confirmed, confidence = confirmed_panel(pit, p.change_min_history)
+    if p.use_recession_vote:
+        # the vote is already a discrete call, so it skips the change-size smoothing
+        votes = recession_vote_count(raw, p.vote_min_available)
+        confirmed = confirmed.join(votes, how="left") if len(votes) else confirmed
     probs, model = run_filter(confirmed, labels, p, start=eval_start)
     latest = probs.iloc[-1]
     t = latest.name
@@ -532,6 +633,12 @@ def run_regime_elimination(raw: Mapping[str, pd.Series], p: Optional[RegimeElimi
             "disfavours": vetoes.get(ind.name, []),
         } for ind in INDICATORS
     }
+    if RECESSION_VOTE_COLUMN in confirmed and model.vote_probs is not None:
+        v = confirmed.at[t, RECESSION_VOTE_COLUMN]
+        state["recession_vote"] = {
+            "votes": None if pd.isna(v) else int(v),
+            "rules": [f"{sid} {op} {thr:g} (published {lag}m later)" for sid, op, thr, lag in RECESSION_VOTE_RULES],
+        }
     state["revision_noise"] = p.revision_noise or "not estimated: set FRED_API_KEY to use first-release data"
     return {"state": state, "probabilities": probs, "labels": labels, "evaluation": evaluate(probs, labels, p),
             "point_in_time": pit, "confirmed": confirmed, "change_confidence": confidence, "model": model}
