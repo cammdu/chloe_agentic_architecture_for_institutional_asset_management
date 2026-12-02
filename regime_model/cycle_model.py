@@ -102,7 +102,8 @@ class CycleParams:
 
 
 def fit_cycle_model(e: pd.DataFrame, x: pd.DataFrame, phase: pd.Series, seed: int = 20261202,
-                    n_iter: int = 2000, burn: int = 500, thin: int = 5) -> CycleParams:
+                    n_iter: int = 2000, burn: int = 500, thin: int = 5,
+                    fixed_rho: Sequence[float] | None = None) -> CycleParams:
     """e, x: monthly frames on the same index; phase: labels (strings) on training months only."""
     rng = np.random.default_rng(seed)
     idx = e.dropna().index.intersection(x.dropna().index).intersection(phase.dropna().index)
@@ -119,7 +120,7 @@ def fit_cycle_model(e: pd.DataFrame, x: pd.DataFrame, phase: pd.Series, seed: in
 
     # initial values
     mu = np.array([E[S == j].mean(0) if (S == j).any() else E.mean(0) for j in range(4)])
-    rho = np.full(K, 0.5)
+    rho = np.full(K, 0.5) if fixed_rho is None else np.where(np.isnan(np.asarray(fixed_rho, float)), 0.5, fixed_rho)
     pooled = np.cov(E.T) + 1e-6 * np.eye(K)
     Sigma = np.array([pooled.copy() for _ in range(4)])
     lam = np.ones(T)
@@ -159,6 +160,9 @@ def fit_cycle_model(e: pd.DataFrame, x: pd.DataFrame, phase: pd.Series, seed: in
             rhs += Dm @ W @ (E[t] - mu[S[t]])
         cov = np.linalg.inv(prec)
         rho = np.clip(cov @ rhs + np.linalg.cholesky(cov) @ rng.standard_normal(K), -0.99, 0.99)
+        if fixed_rho is not None:                      # design variants: hold some rho_k at a set value
+            fr = np.asarray(fixed_rho, float)
+            rho = np.where(np.isnan(fr), rho, fr)
         Phi = np.diag(rho)
         # residuals
         U = np.zeros((T, K))

@@ -2,7 +2,7 @@
 
 Outputs in out_dir:
   macro-view.json     Ang's macro agent artifact, via agent_tools.write_macro_view_json:
-                        regime      = argmax_j P_cycle(j) at h = 0
+                        regime      = argmax_j P_cycle(j) at h = 0   (P_cycle from cycle_direct.forecast)
                         confidence  = that probability (a calibrated posterior, not a softmax of points)
                         scores      = s_g, s_pi, s_pol, s_fc in [-3, 3]:
                           s_g   = clip( mean(f_{T-2..T}) / sd(f history) )        latent activity factor
@@ -30,8 +30,8 @@ import numpy as np
 import pandas as pd
 
 from . import answer_keys as ak
+from . import cycle_direct as cd
 from . import cycle_factor as cf
-from . import cycle_model as cm
 from . import inflation_switches as isw
 from . import inputs
 from .catalog import CATALOG
@@ -67,7 +67,7 @@ def fit_all(store: PointInTimeStore, refit_date: pd.Timestamp, seed: int = SEED)
     fp = cf.fit_factor(inputs.factor_growth(store, refit_date), seed=seed)
     e, _ = inputs.cycle_evidence(store, refit_date, fp)
     key = ak.cycle_key(*[store.as_of(s, today) for s in ("GDPC1", "GDPPOT", "USREC", "USARECM")])["phase"]
-    cp = cm.fit_cycle_model(e, inputs.drivers(store, refit_date), key[key.index <= cutoff], seed=seed)
+    cp = cd.fit_direct(cd.feature_frame(e, inputs.drivers(store, refit_date)), key[key.index <= cutoff], seed=seed)
     return {"refit_date": str(refit_date.date()), "seed": seed, "inflation": infl, "factor": fp, "cycle": cp,
             "switch_summary": pd.concat([up.summary(), dn.summary()]).to_dict("records")}
 
@@ -75,7 +75,7 @@ def fit_all(store: PointInTimeStore, refit_date: pd.Timestamp, seed: int = SEED)
 def load_or_fit(store: PointInTimeStore, as_of: pd.Timestamp, cache_dir: Path, seed: int = SEED) -> Dict[str, Any]:
     """Parameters are refitted once a year, as of 31 December of the previous year."""
     refit = pd.Timestamp(year=as_of.year, month=1, day=1) - pd.Timedelta(days=1)
-    path = cache_dir / f"params_{refit.date()}_seed{seed}.pkl"
+    path = cache_dir / f"params_v2_{refit.date()}_seed{seed}.pkl"
     if path.exists():
         return pickle.loads(path.read_bytes())
     p = fit_all(store, refit, seed)
@@ -97,9 +97,9 @@ def run(as_of: str | pd.Timestamp, out_dir: str | Path = "data/regime_model/late
     x = x[x.index < month]
     p_high = filter_inflation(x, params["inflation"], month, HORIZONS)
     # cycle
-    e, fv = inputs.cycle_evidence(store, d, params["factor"])
+    e, _ = inputs.cycle_evidence(store, d, params["factor"])
     drv = inputs.drivers(store, d)
-    p_cyc, _ = cm.filter_cycle(e, fv, drv, params["cycle"], month, HORIZONS, n_draws=100)
+    p_cyc = cd.forecast(cd.feature_frame(e, drv), params["cycle"], month, HORIZONS)
     # cells
     cells = {h: joint_probs(p_cyc[h], p_high[h]) for h in HORIZONS}
     conf_set = [CELLS[i] for i in conformal_set(cells[0], ALPHA)]
@@ -144,7 +144,7 @@ def run(as_of: str | pd.Timestamp, out_dir: str | Path = "data/regime_model/late
         sha = "unknown"
     manifest = {
         "as_of_date": str(d.date()), "seed": seed, "refit_date": params["refit_date"], "git_commit": sha,
-        "posterior_draws": {"inflation": int(params["inflation"].q.size), "cycle_filter": 100},
+        "posterior_draws": {"inflation": int(params["inflation"].q.size), "cycle": int(params["cycle"].draws[0].shape[0])},
         "last_observation": {s.fred_id: str(store.as_of(s.fred_id, d).index.max().date())
                              for s in CATALOG if not store.as_of(s.fred_id, d).empty},
         "versions": {"numpy": np.__version__, "pandas": pd.__version__, "python": sys.version.split()[0]},
