@@ -8,19 +8,55 @@
     "persistence": "regime_model/cycle_direct.py: persistence(); p(k | last known label j) = (n_jk + 1) / (n_j + 4), label lag 24 months",
     "combination": "regime_model/cycle_direct.py: ensemble(); ENSEMBLE_WEIGHT = 0.5, fixed, not fitted"
   },
-  "features": ["f", "f3", "f12", "gap_u", "dgap_u", "du12", "curve", "spread", "nfci"],
+  "features": [
+    "f",
+    "f3",
+    "f12",
+    "gap_u",
+    "dgap_u",
+    "du12",
+    "curve",
+    "spread",
+    "nfci"
+  ],
   "evaluation": {
     "window": "1980-01 to 2014-12, monthly walk-forward, yearly refit, data as published on each date",
     "objective": "0.2 LL(h=0) + 0.5 LL(h=1) + 0.3 LL(h=3), natural log, p floored at 0.002",
-    "weighted_log_loss": {"ensemble": 1.171, "direct": 1.306, "persistence": 1.310, "climatology": 1.391, "markov_switching": 1.397},
+    "weighted_log_loss": {
+      "ensemble": 1.171,
+      "direct": 1.306,
+      "persistence": 1.31,
+      "climatology": 1.391,
+      "markov_switching": 1.397
+    },
     "skill_vs_climatology": 0.158,
-    "diebold_mariano_p": {"vs_direct": 0.041, "vs_persistence": 0.008},
-    "worst_calibration_error_h1": {"ensemble": 0.137, "direct": 0.242, "persistence": 0.163, "guardrail": 0.05, "passes": false},
-    "transition_months_weighted_ll": {"ensemble": 1.188, "direct": 1.338, "persistence": 1.320},
-    "stable_months_weighted_ll": {"ensemble": 1.163, "direct": 1.290, "persistence": 1.306},
+    "diebold_mariano_p": {
+      "vs_direct": 0.041,
+      "vs_persistence": 0.008
+    },
+    "worst_calibration_error_h1": {
+      "ensemble": 0.137,
+      "direct": 0.242,
+      "persistence": 0.163,
+      "guardrail": 0.05,
+      "passes": false
+    },
+    "transition_months_weighted_ll": {
+      "ensemble": 1.188,
+      "direct": 1.338,
+      "persistence": 1.32
+    },
+    "stable_months_weighted_ll": {
+      "ensemble": 1.163,
+      "direct": 1.29,
+      "persistence": 1.306
+    },
     "temperature_recalibration": "tested walk-forward; optimal T about 1.0, log loss worse (1.195); not applied",
     "reproducibility": "direct walk-forward rerun from scratch matched every probability exactly",
-    "scripts": ["scripts/regime_eval_cycle.py", "scripts/regime_compare_cycle.py"]
+    "scripts": [
+      "scripts/regime_eval_cycle.py",
+      "scripts/regime_compare_cycle.py"
+    ]
   },
   "known_weaknesses": [
     "fails the 5pp calibration guardrail (Recovery over-forecast, Expansion under-forecast)",
@@ -29,5 +65,34 @@
   "rejected_alternatives": {
     "markov_switching_emission_model": 1.397,
     "direct_with_half_cauchy_hyperprior": 1.581
+  },
+  "realtime_label_test": {
+    "date": "2026-12-02",
+    "window": "1992-01 to 2014-12 (first GDP and potential GDP vintages), scored against the final reference key",
+    "setup": "regime_model/realtime_key.py; direct trained on the real-time key at each refit (labels <= refit - 24 months); persistence uses the latest real-time classification at each forecast date; climatology from settled real-time labels",
+    "weighted_log_loss_realtime": {
+      "ensemble": 1.247,
+      "direct": 1.395,
+      "persistence": 1.628,
+      "climatology": 1.576
+    },
+    "weighted_log_loss_retrospective_same_window": {
+      "ensemble": 1.107,
+      "direct": 1.103,
+      "persistence": 1.311,
+      "climatology": 1.406
+    },
+    "diebold_mariano_p_vs_realtime_ensemble": {
+      "direct": 0.252,
+      "persistence": 0.0,
+      "climatology": 0.013
+    },
+    "worst_calibration_error_h1_realtime": {
+      "ensemble": 0.161,
+      "direct": 0.233,
+      "persistence": 0.221,
+      "climatology": 0.125
+    },
+    "conclusion": "ensemble remains the best real-time model; real-time labels cost about 0.14 in weighted log loss"
   }
 }
