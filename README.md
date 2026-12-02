@@ -260,6 +260,18 @@ Run `python agent_regime_elimination.py` to write `data/regime_elimination/`:
 
 Set `FRED_API_KEY` (free) to widen each likelihood by the indicator's revision noise, measured from first-release data. Without the key, revision noise is taken as zero.
 
+Walk-forward results, January 1980 to August 2026 (560 months, scored against the hindsight labels):
+
+| | Without key | With first-release data |
+|---|---|---|
+| True regime wrongly ruled out | 1.8% of months | 1.6% of months |
+| Regimes surviving, on average | 2.84 | 2.85 |
+| Average probability on the true regime | 0.454 | 0.456 |
+| Top regime correct | 54.6% | 55.7% |
+| Log score (higher is better) | -1.080 | -1.053 |
+
+`evidence_temperature` stays at 0.25 with first-release data. Over a sweep from 0.15 to 0.5 it gives the best log score; 0.30 scores the same but wrongly rules out the true regime in 4.1% of months.
+
 ## Output Structure
 
 The pipeline returns a master dictionary containing the absolute paths to the generated artifacts, serialized to disk under the unique `run_outputs/cycle_{timestamp}_{uuid}/` directory:
