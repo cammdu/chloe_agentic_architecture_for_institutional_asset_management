@@ -65,7 +65,8 @@ def standardised_momentum(pi: pd.Series, lag: int = MOMENTUM_LAG, min_history: i
     """z_t = (pi_t - pi_{t-lag}) / sd(m_1..m_{t-1}), expanding window; NaN until min_history past values."""
     m = pi - pi.shift(lag)
     sd = m.expanding(min_periods=min_history).std().shift(1)      # uses months strictly before t
-    return (m / sd).rename("z")
+    z = (m / sd).replace([np.inf, -np.inf], np.nan)            # sd = 0 (a flat history): no information
+    return z.rename("z")
 
 
 def switch_rows(pi_by_country: Dict[str, pd.Series], direction: str,

@@ -69,9 +69,13 @@ class RevisionHistory:
 
     def as_of(self, decision_date: pd.Timestamp | str) -> pd.Series:
         """Values known on decision_date, indexed by observation date. Never includes later releases."""
+        # For each observation: the most recent value published on or before d, i.e. the row with the
+        # largest realtime_start <= d. realtime_end is not needed: a later publication always supersedes,
+        # and ALFRED sometimes leaves a gap of a few days during comprehensive revisions (Dec 2003 NIPA),
+        # when a reader still had the previously published value.
         d = pd.Timestamp(decision_date)
         t = self.table
-        live = t[(t["realtime_start"] <= d) & (t["realtime_end"] >= d)]
+        live = t[t["realtime_start"] <= d].sort_values(["date", "realtime_start"])
         out = live.drop_duplicates("date", keep="last").set_index("date")["value"].sort_index()
         out.name = self.spec.fred_id
         return out

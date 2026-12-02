@@ -30,6 +30,7 @@ CATALOG: Tuple[SeriesSpec, ...] = (
     SeriesSpec("CMRMTSPL", "cycle", "M", True, 55, "Real manufacturing and trade sales", growth=True),
     # Labour factor (added only if it earns its place)
     SeriesSpec("UNRATE", "labour", "M", True, 7, "Unemployment rate, %"),
+    SeriesSpec("NROU", "labour", "Q", True, 30, "CBO noncyclical rate of unemployment, %"),
     SeriesSpec("ICSA", "labour", "W", True, 5, "Initial jobless claims, weekly", growth=True, first_release_only=True),
     # Drivers of the cycle switch odds (market data, never revised)
     SeriesSpec("GS10", "driver", "M", False, 0, "10-year Treasury yield, monthly average"),
