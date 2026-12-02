@@ -135,24 +135,32 @@ def forecast(X: pd.DataFrame, params: DirectParams, decision_month: pd.Timestamp
 
 # =============================================================================
 # Ensemble with calibrated persistence (Chloe, 2 Dec 2026; kept after the 1980-2014 test:
-# weighted log loss 1.171 vs 1.306 direct and 1.310 persistence, DM p = 0.04 and 0.008)
+# weighted log loss 1.171 vs 1.306 direct and 1.310 persistence, DM p = 0.04 and 0.008; confirmed with
+# real-time labels on 1992-2014: 1.247 vs 1.395 direct, 1.628 persistence, 1.576 climatology)
 # =============================================================================
-#     persistence  p_pers(k | j) = (n_jk + 1) / (n_j + 4),  j = last known label (at d - 24 months),
-#                  n_jk = known pairs (s, s + 24 + h) with phase j at s and k at s + 24 + h
+#     persistence  j = the latest month of the real-time cycle key at d (realtime_key.py), no delay
+#                  g = months from that month to the target month d + h
+#                  p_pers(k | j) = (n_jk + 1) / (n_j + 4),  n_jk = pairs (s, s + g) in the real-time key
+#                  with s + g <= d - 24 months (settled labels only)
 #     ensemble     p = 0.5 p_direct + 0.5 p_pers          (linear opinion pool, fixed weights)
 ENSEMBLE_WEIGHT = 0.5
 
 
-def persistence(known_phase: pd.Series, h: int, lag_months: int) -> np.ndarray:
-    """Calibrated persistence forecast for decision month + h, from labels known on the decision date."""
+def persistence(realtime_phase: pd.Series, decision_date: pd.Timestamp, h: int, lag_months: int) -> np.ndarray:
+    """Calibrated persistence forecast for month(decision_date) + h from the real-time key as of that date."""
     K = len(PHASES)
-    y = known_phase.map(PHASES.index).to_numpy()
-    g = lag_months + h
-    a, b = y[:-g], y[g:]
+    d = pd.Timestamp(decision_date)
+    y = realtime_phase.map(PHASES.index)
+    last = y.index[-1]
+    tgt = d + pd.offsets.MonthEnd(h) if h else d + pd.offsets.MonthEnd(0)
+    g = max(1, (tgt.year - last.year) * 12 + (tgt.month - last.month))
+    settled = y[y.index <= d - pd.DateOffset(months=lag_months)].to_numpy()
+    a, b = settled[:-g], settled[g:]
     N = np.ones((K, K)) + np.array([[np.sum((a == i) & (b == j)) for j in range(K)] for i in range(K)])
-    return N[y[-1]] / N[y[-1]].sum()
+    return N[y.iloc[-1]] / N[y.iloc[-1]].sum()
 
 
-def ensemble(p_direct: Dict[int, np.ndarray], known_phase: pd.Series, lag_months: int) -> Dict[int, np.ndarray]:
-    return {h: ENSEMBLE_WEIGHT * p + (1 - ENSEMBLE_WEIGHT) * persistence(known_phase, h, lag_months)
+def ensemble(p_direct: Dict[int, np.ndarray], realtime_phase: pd.Series, decision_date: pd.Timestamp,
+             lag_months: int) -> Dict[int, np.ndarray]:
+    return {h: ENSEMBLE_WEIGHT * p + (1 - ENSEMBLE_WEIGHT) * persistence(realtime_phase, decision_date, h, lag_months)
             for h, p in p_direct.items()}

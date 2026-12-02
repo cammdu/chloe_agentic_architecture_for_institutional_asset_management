@@ -39,6 +39,7 @@ from .inflation_filter import (InflationParams, filter_inflation, first_print_yo
                                revision_variance_of_yoy)
 from .joint import ALPHA, CELLS, conformal_set, joint_probs, ruled_out
 from .pit_data import PointInTimeStore
+from .realtime_key import realtime_cycle_key
 
 SEED = 20261202
 HORIZONS = (0, 1, 3)
@@ -66,7 +67,7 @@ def fit_all(store: PointInTimeStore, refit_date: pd.Timestamp, seed: int = SEED)
     infl = InflationParams.from_posteriors(ll, up, dn, n_draws=200, s2_rev=s2_rev)
     fp = cf.fit_factor(inputs.factor_growth(store, refit_date), seed=seed)
     e, _ = inputs.cycle_evidence(store, refit_date, fp)
-    key = ak.cycle_key(*[store.as_of(s, today) for s in ("GDPC1", "GDPPOT", "USREC", "USARECM")])["phase"]
+    key = realtime_cycle_key(store, refit_date)["phase"]                # training labels: real-time key at the refit
     cp = cd.fit_direct(cd.feature_frame(e, inputs.drivers(store, refit_date)), key[key.index <= cutoff], seed=seed)
     return {"refit_date": str(refit_date.date()), "seed": seed, "inflation": infl, "factor": fp, "cycle": cp,
             "switch_summary": pd.concat([up.summary(), dn.summary()]).to_dict("records")}
@@ -75,7 +76,7 @@ def fit_all(store: PointInTimeStore, refit_date: pd.Timestamp, seed: int = SEED)
 def load_or_fit(store: PointInTimeStore, as_of: pd.Timestamp, cache_dir: Path, seed: int = SEED) -> Dict[str, Any]:
     """Parameters are refitted once a year, as of 31 December of the previous year."""
     refit = pd.Timestamp(year=as_of.year, month=1, day=1) - pd.Timedelta(days=1)
-    path = cache_dir / f"params_v4_{refit.date()}_seed{seed}.pkl"
+    path = cache_dir / f"params_v5_{refit.date()}_seed{seed}.pkl"
     if path.exists():
         return pickle.loads(path.read_bytes())
     p = fit_all(store, refit, seed)
@@ -100,9 +101,8 @@ def run(as_of: str | pd.Timestamp, out_dir: str | Path = "data/regime_model/late
     e, _ = inputs.cycle_evidence(store, d, params["factor"])
     drv = inputs.drivers(store, d)
     p_direct = cd.forecast(cd.feature_frame(e, drv), params["cycle"], month, HORIZONS)
-    key_now = ak.cycle_key(*[store.as_of(s, d) for s in ("GDPC1", "GDPPOT", "USREC", "USARECM")])["phase"]
-    known = key_now[key_now.index <= d - pd.DateOffset(months=ak.LABEL_LAG_MONTHS)]
-    p_cyc = cd.ensemble(p_direct, known, ak.LABEL_LAG_MONTHS)           # 0.5 direct + 0.5 persistence
+    rt_key = realtime_cycle_key(store, d)["phase"]                       # real-time key, never the final one
+    p_cyc = cd.ensemble(p_direct, rt_key, d, ak.LABEL_LAG_MONTHS)        # 0.5 direct + 0.5 persistence
     # cells
     cells = {h: joint_probs(p_cyc[h], p_high[h]) for h in HORIZONS}
     conf_set = [CELLS[i] for i in conformal_set(cells[0], ALPHA)]
