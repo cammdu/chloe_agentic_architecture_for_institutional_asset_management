@@ -35,8 +35,8 @@ from . import cycle_factor as cf
 from . import inflation_switches as isw
 from . import inputs
 from .catalog import CATALOG
-from .inflation_filter import (TrendParams, filter_inflation_trend, first_print_yoy, fit_local_trend,
-                               monthly_annualised, revision_variance_of_yoy)
+from .inflation_filter import (InflationParams, filter_inflation, first_print_yoy, fit_local_level,
+                               revision_variance_of_yoy)
 from .joint import ALPHA, CELLS, conformal_set, joint_probs, ruled_out
 from .pit_data import PointInTimeStore
 
@@ -60,12 +60,10 @@ def fit_all(store: PointInTimeStore, refit_date: pd.Timestamp, seed: int = SEED)
         pis[c] = s[s.index <= cutoff]
     up = isw.fit_switch_model(isw.switch_rows(pis, "up"), "up", seed=seed, n_iter=8000, burn=2000, thin=10)
     dn = isw.fit_switch_model(isw.switch_rows(pis, "down"), "down", seed=seed, n_iter=8000, burn=2000, thin=10)
-    # inflation filter version 2: local linear trend on monthly annualised core PCE (inflation_filter.py)
-    s2_rev = revision_variance_of_yoy(first_print_yoy(store.history("PCEPILFE"), monthly_annualised),
-                                      monthly_annualised(store.as_of("PCEPILFE", today)))
-    ym = monthly_annualised(store.as_of("PCEPILFE", refit_date))
-    lt = fit_local_trend(ym[(ym.index < refit_date) & (ym.index >= "1960-01-31")], seed=seed, extra_obs_var=s2_rev)
-    infl = TrendParams.from_posteriors(lt, up, dn, n_draws=200, s2_rev=s2_rev)
+    s2_rev = revision_variance_of_yoy(first_print_yoy(store.history("PCEPILFE"), ak.yoy), us_final)
+    x = ak.yoy(store.as_of("PCEPILFE", refit_date))
+    ll = fit_local_level(x[x.index < refit_date], seed=seed, extra_obs_var=s2_rev)
+    infl = InflationParams.from_posteriors(ll, up, dn, n_draws=200, s2_rev=s2_rev)
     fp = cf.fit_factor(inputs.factor_growth(store, refit_date), seed=seed)
     e, _ = inputs.cycle_evidence(store, refit_date, fp)
     key = ak.cycle_key(*[store.as_of(s, today) for s in ("GDPC1", "GDPPOT", "USREC", "USARECM")])["phase"]
@@ -77,7 +75,7 @@ def fit_all(store: PointInTimeStore, refit_date: pd.Timestamp, seed: int = SEED)
 def load_or_fit(store: PointInTimeStore, as_of: pd.Timestamp, cache_dir: Path, seed: int = SEED) -> Dict[str, Any]:
     """Parameters are refitted once a year, as of 31 December of the previous year."""
     refit = pd.Timestamp(year=as_of.year, month=1, day=1) - pd.Timedelta(days=1)
-    path = cache_dir / f"params_v3_{refit.date()}_seed{seed}.pkl"
+    path = cache_dir / f"params_v4_{refit.date()}_seed{seed}.pkl"
     if path.exists():
         return pickle.loads(path.read_bytes())
     p = fit_all(store, refit, seed)
@@ -97,10 +95,7 @@ def run(as_of: str | pd.Timestamp, out_dir: str | Path = "data/regime_model/late
     # inflation
     x = ak.yoy(store.as_of("PCEPILFE", d))
     x = x[x.index < month]
-    ym = monthly_annualised(store.as_of("PCEPILFE", d))
-    infl = filter_inflation_trend(ym[(ym.index < month) & (ym.index >= "1960-01-31")], params["inflation"], month,
-                                  HORIZONS)
-    p_high = infl["high"]
+    p_high = filter_inflation(x, params["inflation"], month, HORIZONS)
     # cycle
     e, _ = inputs.cycle_evidence(store, d, params["factor"])
     drv = inputs.drivers(store, d)
@@ -123,8 +118,7 @@ def run(as_of: str | pd.Timestamp, out_dir: str | Path = "data/regime_model/late
     rationale = (
         f"Regime model as of {d.date()}: {regime} with probability {confidence:.0%} "
         f"(1 month ahead {p_cyc[1][j]:.0%}, 3 months {p_cyc[3][j]:.0%}). "
-        f"P(inflation High, underlying core PCE above 2%) = {p_high[0]:.0%}; "
-        f"underlying {infl['level']:.1f}% (sd {infl['level_sd']:.1f}), P(rising) = {infl['rising']:.0%}. "
+        f"P(inflation High, core PCE above 2%) = {p_high[0]:.0%}. "
         f"Most likely cells: " + "; ".join(f"{a}/{b} {v:.0%}" for (a, b), v in top) + ". "
         f"Ruled out (<5%): {len(ruled_out(cells[0]))} of 8 cells. "
         f"Scores: growth {s_g:+.2f}, inflation {s_pi:+.2f}, policy {s_pol:+.2f}, financial conditions {s_fc:+.2f}."
@@ -138,8 +132,6 @@ def run(as_of: str | pd.Timestamp, out_dir: str | Path = "data/regime_model/late
         "as_of_date": str(d.date()),
         "phases": {f"h{h}": dict(zip(ak.PHASES, map(float, p_cyc[h]))) for h in HORIZONS},
         "inflation_high": {f"h{h}": float(p_high[h]) for h in HORIZONS},
-        "inflation_underlying": {"level_pct": infl["level"], "level_sd": infl["level_sd"],
-                                 "trend_pp_per_month": infl["trend"], "p_rising": infl["rising"]},
         "cells": {f"h{h}": {f"{a}|{b}": float(v) for (a, b), v in zip(CELLS, cells[h])} for h in HORIZONS},
         "ruled_out_h0": [f"{a}|{b}" for a, b in ruled_out(cells[0])],
         "conformal_set_90_h0": [f"{a}|{b}" for a, b in conf_set],
@@ -152,7 +144,7 @@ def run(as_of: str | pd.Timestamp, out_dir: str | Path = "data/regime_model/late
         sha = "unknown"
     manifest = {
         "as_of_date": str(d.date()), "seed": seed, "refit_date": params["refit_date"], "git_commit": sha,
-        "posterior_draws": {"inflation": int(params["inflation"].q_mu.size), "cycle": int(params["cycle"].draws[0].shape[0])},
+        "posterior_draws": {"inflation": int(params["inflation"].q.size), "cycle": int(params["cycle"].draws[0].shape[0])},
         "last_observation": {s.fred_id: str(store.as_of(s.fred_id, d).index.max().date())
                              for s in CATALOG if not store.as_of(s.fred_id, d).empty},
         "versions": {"numpy": np.__version__, "pandas": pd.__version__, "python": sys.version.split()[0]},
