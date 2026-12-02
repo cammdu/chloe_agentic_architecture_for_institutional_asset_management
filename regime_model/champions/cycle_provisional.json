@@ -1,0 +1,33 @@
+{
+  "status": "provisional champion (development window only; 2015-2026 holdout sealed, not yet scored)",
+  "decided": "2026-12-02, by Chloe",
+  "dimension": "business-cycle phase (Recovery, Expansion, Late-cycle, Recession)",
+  "model": "Ensemble 50/50: 0.5 direct Bayesian multinomial logit + 0.5 calibrated persistence",
+  "components": {
+    "direct": "regime_model/cycle_direct.py: fit_direct / forecast; slopes ~ N(0, 0.3), intercepts ~ N(0, 100); one model per lead 0..6; PG Gibbs; seed 20261202",
+    "persistence": "regime_model/cycle_direct.py: persistence(); p(k | last known label j) = (n_jk + 1) / (n_j + 4), label lag 24 months",
+    "combination": "regime_model/cycle_direct.py: ensemble(); ENSEMBLE_WEIGHT = 0.5, fixed, not fitted"
+  },
+  "features": ["f", "f3", "f12", "gap_u", "dgap_u", "du12", "curve", "spread", "nfci"],
+  "evaluation": {
+    "window": "1980-01 to 2014-12, monthly walk-forward, yearly refit, data as published on each date",
+    "objective": "0.2 LL(h=0) + 0.5 LL(h=1) + 0.3 LL(h=3), natural log, p floored at 0.002",
+    "weighted_log_loss": {"ensemble": 1.171, "direct": 1.306, "persistence": 1.310, "climatology": 1.391, "markov_switching": 1.397},
+    "skill_vs_climatology": 0.158,
+    "diebold_mariano_p": {"vs_direct": 0.041, "vs_persistence": 0.008},
+    "worst_calibration_error_h1": {"ensemble": 0.137, "direct": 0.242, "persistence": 0.163, "guardrail": 0.05, "passes": false},
+    "transition_months_weighted_ll": {"ensemble": 1.188, "direct": 1.338, "persistence": 1.320},
+    "stable_months_weighted_ll": {"ensemble": 1.163, "direct": 1.290, "persistence": 1.306},
+    "temperature_recalibration": "tested walk-forward; optimal T about 1.0, log loss worse (1.195); not applied",
+    "reproducibility": "direct walk-forward rerun from scratch matched every probability exactly",
+    "scripts": ["scripts/regime_eval_cycle.py", "scripts/regime_compare_cycle.py"]
+  },
+  "known_weaknesses": [
+    "fails the 5pp calibration guardrail (Recovery over-forecast, Expansion under-forecast)",
+    "1996-2005 weakest period (1.348 vs climatology 1.395)"
+  ],
+  "rejected_alternatives": {
+    "markov_switching_emission_model": 1.397,
+    "direct_with_half_cauchy_hyperprior": 1.581
+  }
+}
