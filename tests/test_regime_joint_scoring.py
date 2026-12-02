@@ -46,3 +46,14 @@ def test_diebold_mariano_detects_a_clearly_better_model():
     b = a + 0.2 + rng.normal(0, 0.1, 500)
     r = scoring.diebold_mariano(a, b, h=1)
     assert r["mean_diff"] < 0 and r["p_value"] < 0.001 and r["lags"] >= 1
+
+
+def test_taa_frame_uses_one_month_ahead_probabilities():
+    import pandas as pd
+    from regime_model.answer_keys import PHASES
+    from regime_model.run import taa_frame
+    idx = pd.date_range("2020-01-31", periods=2, freq="ME")
+    h = pd.DataFrame({f"p_{p}_h1": [0.1, 0.4] if p == "Recession" else [0.3, 0.2] for p in PHASES}, index=idx)
+    f = taa_frame(h)
+    assert list(f["regime"]) == ["Recovery", "Recession"]
+    assert set(c for c in f.columns if c.startswith("p_")) == {f"p_{p}" for p in PHASES}
