@@ -189,3 +189,176 @@ def filter_inflation(x: pd.Series, params: InflationParams, decision_month: pd.T
             steps_done += 1
         out[h] = float(np.clip(cur.mean(), PROB_FLOOR, 1 - PROB_FLOOR))
     return out
+
+
+# =============================================================================
+# Version 2 (Chloe, 2 Dec 2026): local linear trend on monthly, non-overlapping readings
+# =============================================================================
+#
+# Why: consecutive 12-month rates share 11 of their 12 months, so their errors are strongly
+# correlated and a Kalman filter that assumes independent noise still over-counts them. Monthly
+# annualised changes do not overlap. The filter also tracks a slope, so "rising" comes from the same
+# posterior as the level instead of reusing raw readings.
+#
+# Observation (y_t = 1200 ln(P_t / P_{t-1}), annualised monthly core PCE inflation, %):
+#     y_t     = mu_t + eps_t,                 eps_t  ~ N(0, r + s2_rev_m)
+# State:
+#     mu_t    = mu_{t-1} + b_{t-1} + eta_t,   eta_t  ~ N(0, q_mu)     underlying inflation, % a year
+#     b_t     = b_{t-1} + zeta_t,             zeta_t ~ N(0, q_b)      trend, pp per month
+# In matrix form s_t = [mu_t, b_t]',  s_t = F s_{t-1} + w_t,  F = [[1, 1], [0, 1]],  W = diag(q_mu, q_b);
+#                y_t = H s_t + eps_t,  H = [1, 0].
+# Kalman recursions (a, P predicted; m, V filtered):
+#     a_t = F m_{t-1},   P_t = F V_{t-1} F' + W
+#     v_t = y_t - H a_t (the innovation: the only new information in month t),  S_t = H P_t H' + R
+#     K_t = P_t H' / S_t,   m_t = a_t + K_t v_t,   V_t = (I - K_t H) P_t
+# Probabilities (Chloe's formulas):
+#     P(High)_t   = Phi((m_mu,t - 2) / sqrt(V_mu,t))          underlying inflation above 2%
+#     P(rising)_t = Phi(m_b,t / sqrt(V_b,t))                  trend above zero
+# The Markov layer receives only the Bayes factor of the update, BF_t = odds(filtered) / odds(predicted)
+# of mu_t > 2, as in version 1. Switch odds use the historically standardised trend
+#     z_t = m_b,t / sd(m_b,1..t-1)   (expanding, >= 60 months), in place of the raw momentum.
+# The switch-odds coefficients are the G7 posteriors fitted on 12-month-rate momentum (the G7 series
+# exist only as 12-month rates); both drivers are standardised moves, so the scales match by design.
+#
+# Gibbs sampler (FFBS for the 2-d state, then conjugate variances):
+#     s_{1..T} | q_mu, q_b, r, y ~ FFBS:  s_t | s_{t+1} ~ N(m_t + J_t (s_{t+1} - F m_t), V_t - J_t F V_t),
+#                                         J_t = V_t F' (F V_t F' + W)^-1
+#     q_mu | s ~ InvGamma(2 + (T-1)/2, 0.01   + sum (mu_t - mu_{t-1} - b_{t-1})^2 / 2)
+#     q_b  | s ~ InvGamma(2 + (T-1)/2, 0.0001 + sum (b_t - b_{t-1})^2 / 2)     (prior mean 1e-4: sd of
+#                                                   monthly trend changes about 0.01 pp, i.e. a slow trend)
+#     r    | s ~ InvGamma(2 + T/2,     0.01   + sum (y_t - mu_t)^2 / 2)
+
+IG_B_TREND = 0.0001
+F_LLT = np.array([[1.0, 1.0], [0.0, 1.0]])
+
+
+def monthly_annualised(level: pd.Series) -> pd.Series:
+    """y_t = 1200 ln(P_t / P_{t-1}), indexed by month-end."""
+    from .answer_keys import to_month_end
+    p = to_month_end(level)
+    return (1200.0 * np.log(p / p.shift(1))).dropna()
+
+
+def _llt_init(y: np.ndarray):
+    return np.array([np.mean(y[:12]), 0.0]), np.diag([4.0, 0.01])   # vague start: sd 2pp level, 0.1pp/month trend
+
+
+def fit_local_trend(y: pd.Series, seed: int = 20261202, n_iter: int = 2000, burn: int = 500, thin: int = 5,
+                    extra_obs_var: float = 0.0) -> Dict[str, np.ndarray]:
+    """Posterior draws of q_mu, q_b, r for the local linear trend model by FFBS Gibbs."""
+    rng = np.random.default_rng(seed)
+    y = y.dropna().to_numpy(float)
+    T = len(y)
+    q_mu, q_b, r = 0.01, 1e-4, 4.0
+    m0, V0 = _llt_init(y)
+    out = {"q_mu": [], "q_b": [], "r": []}
+    m = np.empty((T, 2)); V = np.empty((T, 2, 2))
+    for it in range(n_iter):
+        W = np.diag([q_mu, q_b]); R = r + extra_obs_var
+        a, P = m0, V0
+        for t in range(T):
+            if t > 0:
+                a, P = F_LLT @ m[t - 1], F_LLT @ V[t - 1] @ F_LLT.T + W
+            S = P[0, 0] + R
+            K = P[:, 0] / S
+            m[t] = a + K * (y[t] - a[0])
+            V[t] = P - np.outer(K, P[0, :])
+        s = np.empty((T, 2))
+        s[-1] = rng.multivariate_normal(m[-1], 0.5 * (V[-1] + V[-1].T))
+        for t in range(T - 2, -1, -1):
+            Pn = F_LLT @ V[t] @ F_LLT.T + W
+            J = V[t] @ F_LLT.T @ np.linalg.inv(Pn)
+            mean = m[t] + J @ (s[t + 1] - F_LLT @ m[t])
+            cov = V[t] - J @ F_LLT @ V[t]
+            s[t] = rng.multivariate_normal(mean, 0.5 * (cov + cov.T) + 1e-12 * np.eye(2))
+        e_mu = s[1:, 0] - s[:-1, 0] - s[:-1, 1]
+        e_b = np.diff(s[:, 1])
+        q_mu = 1.0 / rng.gamma(IG_A + (T - 1) / 2.0, 1.0 / (IG_B + 0.5 * e_mu @ e_mu))
+        q_b = 1.0 / rng.gamma(IG_A + (T - 1) / 2.0, 1.0 / (IG_B_TREND + 0.5 * e_b @ e_b))
+        r = 1.0 / rng.gamma(IG_A + T / 2.0, 1.0 / (IG_B + 0.5 * np.sum((y - s[:, 0]) ** 2)))
+        if it >= burn and (it - burn) % thin == 0:
+            out["q_mu"].append(q_mu); out["q_b"].append(q_b); out["r"].append(r)
+    return {k: np.asarray(v) for k, v in out.items()}
+
+
+@dataclass
+class TrendParams:
+    q_mu: np.ndarray         # (M,) draws
+    q_b: np.ndarray
+    r: np.ndarray
+    a_up: np.ndarray
+    b_up: np.ndarray
+    a_dn: np.ndarray
+    b_dn: np.ndarray
+    s2_rev: float = 0.0      # revision variance of a first-printed monthly annualised rate
+
+    @classmethod
+    def from_posteriors(cls, lt: Dict[str, np.ndarray], up: SwitchPosterior, down: SwitchPosterior,
+                        country: str = "US", n_draws: int = 200, s2_rev: float = 0.0) -> "TrendParams":
+        def pick(a: np.ndarray) -> np.ndarray:
+            return a[np.linspace(0, len(a) - 1, n_draws).round().astype(int)]
+        cu, cd = up.countries.index(country), down.countries.index(country)
+        return cls(pick(lt["q_mu"]), pick(lt["q_b"]), pick(lt["r"]), pick(up.draws["alpha"][:, cu]),
+                   pick(up.draws["beta"][:, cu]), pick(down.draws["alpha"][:, cd]), pick(down.draws["beta"][:, cd]),
+                   s2_rev)
+
+
+def filter_inflation_trend(y: pd.Series, params: TrendParams, decision_month: pd.Timestamp,
+                           horizons=(0, 1, 3), min_history: int = 60) -> Dict[str, object]:
+    """Version 2 filter. y: monthly annualised core inflation (as known on the decision date), ending at
+    the last published month (< decision_month). Vectorised over the M posterior draws.
+    Returns {"high": {h: P(High at decision_month + h)}, "rising": P(trend > 0) at the last published
+    month, "level": posterior mean of mu, "level_sd": its sd, "trend": posterior mean of b (pp/month)}."""
+    y = y.dropna()
+    yy = y.to_numpy(float)
+    T, M = len(yy), params.q_mu.size
+    R = params.r + params.s2_rev
+    m0, V0 = _llt_init(yy)
+    m = np.tile(m0, (M, 1)); V = np.tile(V0, (M, 1, 1))
+    b_hist = np.full((T, M), np.nan)
+    post_h = np.full(M, 0.5)
+    zt = np.zeros(M)
+    for t in range(T):
+        if t == 0:
+            a, P = m, V
+        else:
+            a = m @ F_LLT.T
+            P = np.einsum("ij,mjk,lk->mil", F_LLT, V, F_LLT)
+            P[:, 0, 0] += params.q_mu; P[:, 1, 1] += params.q_b
+        S = P[:, 0, 0] + R
+        K = P[:, :, 0] / S[:, None]
+        m = a + K * (yy[t] - a[:, 0])[:, None]
+        V = P - np.einsum("mi,mj->mij", K, P[:, 0, :])
+        b_hist[t] = m[:, 1]
+        lf = np.clip(ndtr((m[:, 0] - THRESHOLD) / np.sqrt(V[:, 0, 0])), 1e-12, 1 - 1e-12)
+        lp = np.clip(ndtr((a[:, 0] - THRESHOLD) / np.sqrt(P[:, 0, 0])), 1e-12, 1 - 1e-12)
+        if t == 0:
+            post_h = lf
+            continue
+        # z_t = m_b,t / sd(m_b,1..t-1); 0 (base odds) until min_history months exist
+        if t >= min_history:
+            sd_b = np.std(b_hist[:t], axis=0, ddof=1)
+            zt = np.where(sd_b > 0, m[:, 1] / np.where(sd_b > 0, sd_b, 1.0), 0.0)   # flat history: no information
+        else:
+            zt = np.zeros(M)
+        bf = (lf / (1 - lf)) / (lp / (1 - lp))
+        p_up = expit(params.a_up + params.b_up * np.maximum(0.0, zt))
+        p_dn = expit(params.a_dn + params.b_dn * np.maximum(0.0, -zt))
+        prior = post_h * (1 - p_dn) + (1 - post_h) * p_up
+        post_h = prior * bf / (prior * bf + 1 - prior)
+    last = y.index[-1]
+    gap = (decision_month.year - last.year) * 12 + (decision_month.month - last.month)
+    p_up = expit(params.a_up + params.b_up * np.maximum(0.0, zt))
+    p_dn = expit(params.a_dn + params.b_dn * np.maximum(0.0, -zt))
+    high: Dict[int, float] = {}
+    cur, done = post_h, 0
+    for h in sorted(horizons):
+        while done < gap + h:
+            cur = cur * (1 - p_dn) + (1 - cur) * p_up
+            done += 1
+        high[h] = float(np.clip(cur.mean(), PROB_FLOOR, 1 - PROB_FLOOR))
+    # mixtures over draws: mean of per-draw probabilities; level moments by the law of total variance
+    rising = float(np.mean(ndtr(m[:, 1] / np.sqrt(V[:, 1, 1]))))
+    level_sd = float(np.sqrt(np.mean(V[:, 0, 0]) + np.var(m[:, 0])))
+    return {"high": high, "rising": rising, "level": float(m[:, 0].mean()), "level_sd": level_sd,
+            "trend": float(m[:, 1].mean())}
