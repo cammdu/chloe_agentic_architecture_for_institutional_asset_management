@@ -16,6 +16,17 @@ The regime definitions are identical (answer_keys.cycle_key, same parameters); o
              after" then applies at d: splice_until = min(OECD_LAST_MONTH, d - 24 months). Remaining
              hindsight: those OECD months are today's version of the dates, not the version of date d.
 Real-time evaluation therefore starts in 1992 (the first month with both GDP and potential GDP vintages).
+
+Base-year fix (4 Dec 2026). When the BEA rebases real GDP (Jan 1996, Oct 1999, Dec 2003, Jul 2009, Jul 2013,
+Jul 2018, Sep 2023) the CBO's potential GDP stays in the old chained dollars until its next rebased release,
+so for 3-9 months the two vintages were in different units and the real-time gap was off by 4-25 points.
+Test and fix, using only data known at d:
+    u(G, P) = median over 1970Q1-1989Q4 of G(q) / P(q) - 1       long-run average gap of a vintage pair
+    consistent pairs give |u| <= 1.8%; mismatched pairs give u >= 3.5%; threshold 2.5%
+    if |u(GDPC1_d, GDPPOT_d)| > 2.5%:
+        v      = the latest month-end before d with |u(GDPC1_v, GDPPOT_d)| <= 2.5%   (GDP in potential's units)
+        f      = median over the last 5 years of common quarters of GDPC1_d(q) / GDPC1_v(q)   (old -> new units)
+        GDPPOT = GDPPOT_d * f
 """
 from __future__ import annotations
 
@@ -60,6 +71,32 @@ def realtime_usrec(final_usrec: pd.Series, d: pd.Timestamp) -> pd.Series:
     return out
 
 
+REBASE_THRESHOLD = 0.025
+UNIT_WINDOW = ("1970-01-01", "1989-10-01")
+
+
+def _unit_gap(gdp: pd.Series, pot: pd.Series) -> float:
+    c = gdp.index.intersection(pot.index)
+    c = c[(c >= UNIT_WINDOW[0]) & (c <= UNIT_WINDOW[1])]
+    return float((gdp[c] / pot[c]).median() - 1.0) if len(c) else 0.0
+
+
+def potential_in_gdp_units(store: PointInTimeStore, d: pd.Timestamp) -> pd.Series:
+    """GDPPOT as of d, in the chained-dollar units of GDPC1 as of d (see the base-year fix above)."""
+    d = pd.Timestamp(d)
+    gdp, pot = store.as_of("GDPC1", d), store.as_of("GDPPOT", d)
+    if abs(_unit_gap(gdp, pot)) <= REBASE_THRESHOLD:
+        return pot
+    for k in range(1, 25):
+        v = d - pd.offsets.MonthEnd(k)
+        old = store.as_of("GDPC1", v)
+        if abs(_unit_gap(old, pot)) <= REBASE_THRESHOLD:
+            c = gdp.index.intersection(old.index)
+            c = c[c >= v - pd.DateOffset(years=5)]
+            return pot * float((gdp[c] / old[c]).median())
+    return pot
+
+
 def realtime_cycle_key(store: PointInTimeStore, d: pd.Timestamp, final_usrec: pd.Series | None = None) -> pd.DataFrame:
     """answer_keys.cycle_key computed from data as known on date d (see module docstring)."""
     d = pd.Timestamp(d)
@@ -67,5 +104,5 @@ def realtime_cycle_key(store: PointInTimeStore, d: pd.Timestamp, final_usrec: pd
     cut = d - pd.DateOffset(months=LABEL_LAG_MONTHS)
     oecd = to_month_end(store.as_of("USARECM", d))
     oecd = oecd[oecd.index <= cut]
-    return cycle_key(store.as_of("GDPC1", d), store.as_of("GDPPOT", d), realtime_usrec(final_usrec, d), oecd,
+    return cycle_key(store.as_of("GDPC1", d), potential_in_gdp_units(store, d), realtime_usrec(final_usrec, d), oecd,
                      splice_until=min(OECD_LAST_MONTH, cut))
