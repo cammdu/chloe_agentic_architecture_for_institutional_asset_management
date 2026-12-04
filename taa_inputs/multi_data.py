@@ -80,6 +80,13 @@ def french_table(text: str, title_start: str | None = None) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["date"] + cols).set_index("date")
 
 
+def us_cash():
+    """US 1-month T-bill from the French file; after it ends (Dec 2024) filled with FRED TB3MS / 12 (monthly average)."""
+    rf = french_factors()["rf"]
+    tb = fred("TB3MS", "mean") / 12
+    return rf.combine_first(tb.loc[rf.index[-1]:].iloc[1:])
+
+
 def us_universe():
     f = french_factors()
     rf = f["rf"]
@@ -110,7 +117,7 @@ def intl_universe():
         X[f"bd_{cc}"] = bond_return(y, 10) - cash.shift(1).reindex(y.index) / 12
         L[f"bd_{cc}"] = y; C[f"bd_{cc}"] = y - cash
     eq_tot, eq_px = intl_equity()
-    rf = french_factors()["rf"]
+    rf = us_cash()
     for cc, name in COUNTRIES.items():
         if name in eq_tot:
             X[f"eq_{cc}"] = eq_tot[name] - rf
@@ -121,17 +128,23 @@ def intl_universe():
 
 
 def intl_equity():
-    """Country market returns in USD with / without dividends from the French international country files."""
+    """Country market returns in USD with / without dividends: first block ("Value-Weight Dollar Returns, All 4 Data
+    Items Not Reqd"), column Mkt, of each whitespace-delimited <Country>.Dat in the French international country files."""
     out = []
     for fn in ("F-F_International_Countries.zip", "F-F_International_Countries_Wout_Div.zip"):
         z = zipfile.ZipFile(M / fn)
         d = {}
         for name in z.namelist():
-            country = Path(name).stem.split("_")[0].replace("Uk", "UK")
-            text = z.read(name).decode("latin-1")
-            T = french_table(text)
-            col = next(c for c in T.columns if c.lower() in ("mkt", "market", "index"))
-            d[country] = T[col]
+            lines = z.read(name).decode("latin-1").splitlines()
+            i = next(k for k, l in enumerate(lines) if l.split()[:1] == ["Mkt"])
+            rows = {}
+            for l in lines[i + 1:]:
+                p = l.split()
+                if not p or not p[0].isdigit() or len(p[0]) != 6:
+                    break
+                v = float(p[1])
+                rows[pd.Timestamp(p[0][:4] + "-" + p[0][4:] + "-01") + pd.offsets.MonthEnd(0)] = np.nan if v <= -99 else v / 100
+            d[Path(name).stem] = pd.Series(rows)
         out.append(pd.DataFrame(d))
     return out
 
