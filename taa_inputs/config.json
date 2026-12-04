@@ -1,14 +1,14 @@
 {
- "_note": "Values marked PLACEHOLDER are defaults until the IPS and Ang's SAA supply real ones. Everything else comes from tests in this repo.",
+ "_note": "Values marked PLACEHOLDER are defaults until the IPS and Ang's SAA supply real ones. Everything else comes from tests in this repo. This whole file is frozen as of 2026-12-04 for the one-shot 2015-01..2024-11 test; do not edit it after that result.",
  "assets": ["equity", "treasury_10y", "tbills"],
- "saa_weights": {"value": {"equity": 0.60, "treasury_10y": 0.40, "tbills": 0.00}, "source": "PLACEHOLDER: replace with Ang's SAA output"},
+ "saa_weights": {"value": {"equity": 0.60, "treasury_10y": 0.40, "tbills": 0.00}, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval before the 2015-2024 test: replace with Ang's SAA output"},
  "risk_budget": {
-  "tracking_error_limit_annual": {"value": 0.03, "source": "PLACEHOLDER: IPS"},
-  "max_tilt_per_asset": {"value": 0.15, "source": "PLACEHOLDER: IPS"},
-  "turnover_cap_monthly_one_way": {"value": 0.20, "source": "PLACEHOLDER: IPS"}
+  "tracking_error_limit_annual": {"value": 0.03, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval before the 2015-2024 test: IPS"},
+  "max_tilt_per_asset": {"value": 0.15, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval before the 2015-2024 test: IPS"},
+  "turnover_cap_monthly_one_way": {"value": 0.20, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval before the 2015-2024 test: IPS"}
  },
- "costs_bp_per_unit_traded": {"value": {"equity": 10, "treasury_10y": 5, "tbills": 0}, "source": "PLACEHOLDER: broker/execution estimates"},
- "no_trade_band": {"value": 0.02, "source": "PLACEHOLDER: trade only if some holding is more than 2pp from its target"},
+ "costs_bp_per_unit_traded": {"value": {"equity": 10, "treasury_10y": 5, "tbills": 0}, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval before the 2015-2024 test: broker/execution estimates"},
+ "no_trade_band": {"value": 0.02, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval before the 2015-2024 test: trade only if some holding is more than 2pp from its target"},
  "risk_model": {"window_months": 36, "shrink_to_diagonal": 0.5, "source": "fixed design choice, not tuned"},
  "signals": {
   "equity_trend": {"confidence": 1.0, "review_every_months": 3,

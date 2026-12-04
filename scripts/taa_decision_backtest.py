@@ -1,5 +1,11 @@
-"""Backtest the monthly TAA decision step (taa_inputs/decision.py) on 1973-2014 with the config's placeholder IPS values.
-In-sample context only: the signals were chosen on this period. Holdings drift with returns between decisions.
+"""Backtest the monthly TAA decision step (taa_inputs/decision.py) with the config's IPS values (locked 4 Dec 2026).
+    python scripts/taa_decision_backtest.py            1973-2014, in-sample context (signals were chosen on this period)
+    python scripts/taa_decision_backtest.py --period2  2015-01..2024-11, scored once (marker file refuses a second run)
+For --period2 the loop still starts in 1973 so holdings, the 3-month review clock and the forecast z-score history
+carry over exactly as they would have live; only months from 2015-01 on are scored.
+Pre-registered pass rule for --period2 (fixed before running): the TAA step, net of costs, must have
+Sharpe >= static 60/40 Sharpe AND a shallower maximum drawdown than static 60/40. The plain trend rule is reported for context.
+This tests a 2-asset (stocks/10y Treasuries, T-bills as cash) SAA, not Ang's 18-asset SAA. Holdings drift with returns between decisions.
 Compared with static 60/40 (rebalanced monthly) and the plain trend rule (60/30 stocks, monthly).
 Writes data/regime_model/taa_decision_dev.json and the monthly decisions as CSV (archived, never overwritten)."""
 import json
@@ -26,13 +32,18 @@ def stats(r, rf):
             "max drawdown": float(np.min(wealth / np.maximum.accumulate(wealth) - 1))}
 
 
-def main():
+MARKER = rc.D / "TAA_DECISION_PERIOD2_SCORED"
+
+
+def main(period2):
+    if period2:
+        assert not MARKER.exists(), "2015-2024 was already scored for the TAA decision step"
     cfg = dc.load_config()
     X, _, f = data()
     R = mt.returns()
     A = pd.DataFrame({"equity": R["eq_xs"] + R["rf"], "treasury_10y": R["tsy_tot"], "tbills": R["rf"]}).dropna()
     y12 = R["tsy_xs"].rolling(12).sum().shift(-12)
-    dates = X.loc[fm.FIRST_FORECAST:"2014-12-31"].index
+    dates = X.loc[fm.FIRST_FORECAST:"2024-11-30" if period2 else "2014-12-31"].index
     tr = (1 + f["eq_xs"] + f["rf"]).cumprod(); trend = tr / tr.rolling(10).mean() - 1
     saa = np.array([cfg["saa_weights"]["value"][k] for k in dc.ASSETS])
     review = cfg["signals"]["equity_trend"]["review_every_months"]
@@ -61,6 +72,9 @@ def main():
                      "te": out["tracking_error"], "traded": float(np.abs(out["trade"]).sum() / 2), "reasons": "; ".join(out["reasons"])})
     D = pd.DataFrame(rows).set_index("date")
     r, rf = np.array([p[0] for p in port]), np.array([p[1] for p in port])
+    if period2:
+        keep = D.index >= "2015-01-31"
+        D, r, rf = D[keep], r[keep], rf[keep]
     S = A.copy(); S.index = S.index - pd.offsets.MonthEnd(1); S = S.reindex(D.index)
     n = len(D)
     res = {"window": [str(D.index[0].date()), str(D.index[-1].date()), n],
@@ -72,10 +86,18 @@ def main():
                                  "months de-risked": int((D["s_eq"] < 0).sum()), "mean equity weight": float(D["w_equity"].mean())},
            "static 60/40": ov.backtest(np.full(n, 0.6), np.ones(n), S["equity"].to_numpy(), S["treasury_10y"].to_numpy(), S["tbills"].to_numpy()),
            "trend rule (60/30, monthly)": ov.backtest(ov.equity_weight(trend.reindex(D.index).to_numpy()), np.ones(n), S["equity"].to_numpy(), S["treasury_10y"].to_numpy(), S["tbills"].to_numpy())}
-    preserve(rc.D / "taa_decision_dev.json").write_text(json.dumps(res, indent=1, default=float))
-    D.to_csv(preserve(rc.D / "taa_decision_dev_months.csv"))
+    name = "taa_decision_2015_2024" if period2 else "taa_decision_dev"
+    if period2:
+        t, b = res["TAA decision step"], res["static 60/40"]
+        res["pass rule"] = "Sharpe >= static 60/40 AND max drawdown shallower than static 60/40 (net of costs)"
+        res["pass"] = bool(t["sharpe"] >= b["sharpe"] and t["max drawdown"] > b["max drawdown"])
+        res["scope"] = "2-asset SAA (60/40 stocks/10y Treasuries), not Ang's 18-asset SAA"
+    preserve(rc.D / f"{name}.json").write_text(json.dumps(res, indent=1, default=float))
+    D.to_csv(preserve(rc.D / f"{name}_months.csv"))
+    if period2:
+        MARKER.write_text(f"scored {pd.Timestamp.now().isoformat()}\n")
     print(json.dumps(res, indent=1, default=lambda x: round(float(x), 4)))
 
 
 if __name__ == "__main__":
-    main()
+    main("--period2" in sys.argv)
