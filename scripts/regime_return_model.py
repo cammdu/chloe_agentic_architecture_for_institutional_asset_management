@@ -17,6 +17,7 @@ from regime_model import fall_model as fm, return_model as rm  # noqa: E402
 from regime_model.results_archive import preserve  # noqa: E402
 
 ASSETS = {"equity": "eq_xs", "treasury": "tsy_xs", "credit": "credit_xs"}
+MIN_ROWS = 120             # at least 10 years of resolved rows before an asset is forecast
 
 
 def nw_mean_p(x, lags=5):
@@ -36,19 +37,22 @@ def main():
     for d in dates:
         if models is None or d.month == 1:
             cut = d - pd.offsets.MonthEnd(3)
-            T = X.loc[fm.FEATURE_START:cut, list(fm.FEATURES)].join(Y).dropna()
-            models = {a: (rm.fit(T[list(fm.FEATURES)].to_numpy(), T[a].to_numpy()),
-                          rm.fit(T[["trend"]].to_numpy(), T[a].to_numpy()), T[a].mean()) for a in ASSETS}
+            models = {}
+            for a in ASSETS:     # per asset: credit returns exist only from 1986 (daily Baa yields start then)
+                T = X.loc[fm.FEATURE_START:cut, list(fm.FEATURES)].join(Y[a]).dropna()
+                if len(T) >= MIN_ROWS:
+                    models[a] = (rm.fit(T[list(fm.FEATURES)].to_numpy(), T[a].to_numpy()),
+                                 rm.fit(T[["trend"]].to_numpy(), T[a].to_numpy()), T[a].mean())
         x = X.loc[d, list(fm.FEATURES)].to_numpy(float); xt = X.loc[[d], ["trend"]].to_numpy(float)[0]
         for a, (m, mtr, mean) in models.items():
             F["model"][(d, a)] = rm.predict(m, x); F["trend"][(d, a)] = rm.predict(mtr, xt); F["mean"][(d, a)] = mean
     F = {k: pd.Series(v).unstack() for k, v in F.items()}
     res = {"months": [str(dates[0].date()), str(dates[-1].date()), len(dates)], "assets": {}}
     for a in ASSETS:
-        y = Y.loc[dates, a].to_numpy(); ok = ~np.isnan(y)
-        fm_, fb, ft = F["model"][a].to_numpy()[ok], F["mean"][a].to_numpy()[ok], F["trend"][a].to_numpy()[ok]
+        y = Y.loc[dates, a].to_numpy(); ok = ~np.isnan(y) & ~np.isnan(F["model"][a].reindex(dates).to_numpy())
+        fm_, fb, ft = (F[k][a].reindex(dates).to_numpy()[ok] for k in ("model", "mean", "trend"))
         yy = y[ok]
-        r = {}
+        r = {"months scored": int(ok.sum()), "first": str(dates[ok][0].date())}
         for name, fc in (("model", fm_), ("trend only", ft)):
             adj = (yy - fb) ** 2 - ((yy - fc) ** 2 - (fb - fc) ** 2)
             t, p = nw_mean_p(adj)
