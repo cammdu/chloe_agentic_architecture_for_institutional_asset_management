@@ -1,0 +1,21 @@
+{
+ "_note": "Values marked PLACEHOLDER are defaults until the IPS and Ang's SAA supply real ones. Everything else comes from tests in this repo.",
+ "assets": ["equity", "treasury_10y", "tbills"],
+ "saa_weights": {"value": {"equity": 0.60, "treasury_10y": 0.40, "tbills": 0.00}, "source": "PLACEHOLDER: replace with Ang's SAA output"},
+ "risk_budget": {
+  "tracking_error_limit_annual": {"value": 0.03, "source": "PLACEHOLDER: IPS"},
+  "max_tilt_per_asset": {"value": 0.15, "source": "PLACEHOLDER: IPS"},
+  "turnover_cap_monthly_one_way": {"value": 0.20, "source": "PLACEHOLDER: IPS"}
+ },
+ "costs_bp_per_unit_traded": {"value": {"equity": 10, "treasury_10y": 5, "tbills": 0}, "source": "PLACEHOLDER: broker/execution estimates"},
+ "no_trade_band": {"value": 0.02, "source": "PLACEHOLDER: trade only if some holding is more than 2pp from its target"},
+ "risk_model": {"window_months": 36, "shrink_to_diagonal": 0.5, "source": "fixed design choice, not tuned"},
+ "signals": {
+  "equity_trend": {"confidence": 1.0, "review_every_months": 3,
+                   "evidence": "trend rule: best equity input in every test (1973-2014 Sharpe 0.58-0.59 vs 0.48 static); horizon test picks a 3-month review"},
+  "bond_duration": {"confidence": 0.5, "horizon_months": 12,
+                    "evidence": "Treasury excess-return forecast: OOS R2 +7.2% at 12 months (Clark-West p = 0.001); a simple sleeve rule did not yet add Sharpe, so half confidence"}
+ },
+ "regime_channel": {"enabled": false, "cap_equity_tilt_if_p_recession_at_least": 0.50,
+                    "evidence": "tested 1992-2014: binds in 1 month of 276, no benefit; kept off but wired in so it can be re-tested"}
+}
