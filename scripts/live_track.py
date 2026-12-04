@@ -7,7 +7,8 @@ At the last completed month end d it logs, using only data as published today:
                       P(phase) for h = 0, 1, 3 months (same seed and sampler settings as the holdout run)
     taa_2asset        the locked 2-asset TAA decision step (taa_inputs/config.json + decision.py, as scored on
                       2015-2024): signals, target, trade, holdings for month d+1, tracking error, reasons
-    (the volatility-managed step is added here once its rules are locked)
+    taa_v2_us_2asset  volatility + trend TAA v2 (vol_trend_v2.py, config_v2.json), added 4 Dec 2026, applied to the same
+                      US equity / 10y Treasury / cash portfolio (60/40); holdings simulated from 1973 with the same data
 Then it scores every earlier logged entry whose outcome is now known:
     taa_*             month d+1 return of the logged holdings (net of cost) vs the SAA (60/40, rebalanced monthly)
     regime_ensemble   log loss of the logged probability on the phase, once the real-time key has settled that month
@@ -93,6 +94,23 @@ def taa_2asset(d):
     return out, A
 
 
+def taa_v2(d, A):
+    import taa_v2_backtest as vb
+    from taa_inputs import vol_trend_v2 as v2
+    cfg = v2.load_config()
+    X = pd.DataFrame({"equity": A["equity"] - A["tbills"], "treasury_10y": A["treasury_10y"] - A["tbills"]})
+    classes = {"equity": "equity", "treasury_10y": "rates"}
+    w0 = cfg["universes"]["live_us_2asset"]["saa_weights"]
+    saa_fn = lambda inv: np.array([w0["equity"], w0["treasury_10y"]])          # both always investable here
+    costs = np.array([cfg["costs_bp_per_unit_traded"]["value"][c] for c in classes.values()] + [0]) / 1e4
+    _, last = vb.simulate(X, classes, saa_fn, cfg, X.loc["1973-01-31":d].index, costs, "both", live=True)
+    assert last is not None and last["date"] == d
+    last.pop("date")
+    # scoring needs returns per asset in A's columns: map cash to T-bills
+    last["assets"] = ["equity", "treasury_10y", "tbills"]
+    return last
+
+
 def regime(d, store):
     """As in regime_holdout_forecasts.py: models refitted each January on data known then, forecast with data at d.
     (ALFRED vintages make the January fit reproducible from any later date.)"""
@@ -165,7 +183,7 @@ def main():
                              cwd=Path(__file__).resolve().parents[1]).stdout.strip()
     logged = {(r["decision_date"], r["model"]) for r in read(log_dir / DECISIONS)}
     taa, A = taa_2asset(d)
-    entries = {"taa_2asset": taa}
+    entries = {"taa_2asset": taa, "taa_v2_us_2asset": taa_v2(d, A)}
     if (str(d.date()), "regime_ensemble") not in logged:
         entries["regime_ensemble"] = regime(d, store)
     for model, payload in entries.items():
