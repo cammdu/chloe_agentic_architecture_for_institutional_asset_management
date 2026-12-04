@@ -35,15 +35,10 @@ def stats(r, rf):
 MARKER = rc.D / "TAA_DECISION_PERIOD2_SCORED"
 
 
-def main(period2):
-    if period2:
-        assert not MARKER.exists(), "2015-2024 was already scored for the TAA decision step"
-    cfg = dc.load_config()
-    X, _, f = data()
-    R = mt.returns()
-    A = pd.DataFrame({"equity": R["eq_xs"] + R["rf"], "treasury_10y": R["tsy_tot"], "tbills": R["rf"]}).dropna()
-    y12 = R["tsy_xs"].rolling(12).sum().shift(-12)
-    dates = X.loc[fm.FIRST_FORECAST:"2024-11-30" if period2 else "2014-12-31"].index
+def run_loop(cfg, X, R, f, A, y12, dates):
+    """The monthly decision loop (unchanged logic, moved here so live tracking can reuse it).
+    Returns the decided months that have a next-month return, their portfolio returns, and the decision for the
+    last date even when its next-month return is not yet known (for live tracking)."""
     tr = (1 + f["eq_xs"] + f["rf"]).cumprod(); trend = tr / tr.rolling(10).mean() - 1
     saa = np.array([cfg["saa_weights"]["value"][k] for k in dc.ASSETS])
     review = cfg["signals"]["equity_trend"]["review_every_months"]
@@ -64,12 +59,25 @@ def main(period2):
         w_new = np.array(out["new_holdings"])
         nxt = d + pd.offsets.MonthEnd(1)
         if nxt not in A.index:
-            break
+            return rows, port, {"date": d, "w_now": w, "s_eq": s_eq, "s_dur": s_dur, **out}
         r_next = A.loc[nxt].to_numpy()
         port.append((float(w_new @ r_next - out["cost"]), float(R.loc[nxt, "rf"])))
         grown = w_new * (1 + r_next); w = grown / grown.sum()
         rows.append({"date": d, **{f"w_{k}": v for k, v in zip(dc.ASSETS, w_new)}, "s_eq": s_eq, "s_dur": s_dur,
                      "te": out["tracking_error"], "traded": float(np.abs(out["trade"]).sum() / 2), "reasons": "; ".join(out["reasons"])})
+    return rows, port, None
+
+
+def main(period2):
+    if period2:
+        assert not MARKER.exists(), "2015-2024 was already scored for the TAA decision step"
+    cfg = dc.load_config()
+    X, _, f = data()
+    R = mt.returns()
+    A = pd.DataFrame({"equity": R["eq_xs"] + R["rf"], "treasury_10y": R["tsy_tot"], "tbills": R["rf"]}).dropna()
+    y12 = R["tsy_xs"].rolling(12).sum().shift(-12)
+    dates = X.loc[fm.FIRST_FORECAST:"2024-11-30" if period2 else "2014-12-31"].index
+    rows, port, _ = run_loop(cfg, X, R, f, A, y12, dates)
     D = pd.DataFrame(rows).set_index("date")
     r, rf = np.array([p[0] for p in port]), np.array([p[1] for p in port])
     if period2:
