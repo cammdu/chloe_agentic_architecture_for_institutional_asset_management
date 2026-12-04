@@ -1,7 +1,8 @@
 """Volatility-managed TAA step (taa_inputs/volatility.py): US development run and the one-shot clean test.
 
     python scripts/taa_vol_backtest.py --dev    US 1973-2014 (development / context; US data were seen before)
-    python scripts/taa_vol_backtest.py --test   pre-1973 US and emerging markets, scored ONCE (marker file)
+    python scripts/taa_vol_backtest.py --test A   pre-1973 US, scored ONCE (marker file)
+    python scripts/taa_vol_backtest.py --test B   emerging markets, scored ONCE (marker file)
 
 Written and committed before any result was computed. The development run does not feed back into the rules.
 
@@ -41,7 +42,6 @@ import regime_money_test as mt  # noqa: E402
 from regime_model.results_archive import preserve  # noqa: E402
 from taa_inputs import decision as dc, multi_data as md, volatility as vm  # noqa: E402
 
-MARKER = rc.D / "TAA_VOL_TEST_SCORED"
 M = rc.D / "market"
 COSTS = np.array([0.0010, 0.0005, 0.0])
 
@@ -131,20 +131,30 @@ def main():
     cfg = dc.load_config()
     f, R, daily = us_data()
     if "--test" in sys.argv:
-        assert not MARKER.exists(), "the volatility test was already scored"
-        aaa = md.bond_return(md.fred("AAA", "mean"), 20)
-        resA, TA = run(f["eq_xs"], f["rf"], aaa, daily["Mkt-RF"], "1926-07-31", "1972-12-31", cfg)
-        em = load("Emerging_5_Factors_CSV", False) if any("emerging_5_factors_csv" in p.name.lower() for p in M.iterdir()) \
-            else load("Emerging_5_Factors.", False)
-        em_d = load("Emerging_5_Factors_Daily", True)
-        resB, TB = run(em["Mkt-RF"], em["RF"], R["tsy_tot"], em_d["Mkt-RF"], "1989-07-31", "2030-12-31", cfg)
-        res = {"test A: US pre-1973": resA, "test B: emerging markets": resB}
-        res["pass rule"] = "A: alpha > 0, one-sided NW p < 0.05; B: alpha > 0; both: drawdown no deeper than SAA"
-        res["pass"] = bool(resA["alpha"]["per year"] > 0 and resA["alpha"]["one-sided p"] < 0.05 and resB["alpha"]["per year"] > 0
-                           and all(r["TAA"]["max drawdown"] >= r["SAA (same band and costs)"]["max drawdown"] for r in (resA, resB)))
-        preserve(rc.D / "taa_vol_test.json").write_text(json.dumps(res, indent=1, default=float))
-        TA.to_csv(preserve(rc.D / "taa_vol_test_us_pre1973_months.csv")); TB.to_csv(preserve(rc.D / "taa_vol_test_em_months.csv"))
-        MARKER.write_text(f"scored {pd.Timestamp.now().isoformat()}\n")
+        # Parts A and B are scored separately (each once, own marker) because the emerging-markets daily file arrived
+        # later; the rules are fixed, so the order cannot change anything. The joint pass rule is applied once both exist.
+        part = sys.argv[sys.argv.index("--test") + 1]
+        mk = rc.D / f"TAA_VOL_TEST_{part}_SCORED"
+        assert part in ("A", "B") and not mk.exists(), f"test {part} was already scored"
+        if part == "A":
+            aaa = md.bond_return(md.fred("AAA", "mean"), 20)
+            res, T = run(f["eq_xs"], f["rf"], aaa, daily["Mkt-RF"], "1926-07-31", "1972-12-31", cfg)
+            name = "taa_vol_test_A_us_pre1973"
+        else:
+            em, em_d = load("Emerging_5_Factors_CSV", False), load("Emerging_5_Factors_Daily", True)
+            res, T = run(em["Mkt-RF"], em["RF"], R["tsy_tot"], em_d["Mkt-RF"], "1989-07-31", "2030-12-31", cfg)
+            name = "taa_vol_test_B_em"
+        preserve(rc.D / f"{name}.json").write_text(json.dumps(res, indent=1, default=float))
+        T.to_csv(preserve(rc.D / f"{name}_months.csv"))
+        mk.write_text(f"scored {pd.Timestamp.now().isoformat()}\n")
+        pa, pb = rc.D / "taa_vol_test_A_us_pre1973.json", rc.D / "taa_vol_test_B_em.json"
+        if pa.exists() and pb.exists():
+            rA, rB = json.loads(pa.read_text()), json.loads(pb.read_text())
+            fin = {"pass rule": "A: alpha > 0, one-sided NW p < 0.05; B: alpha > 0; both: drawdown no deeper than SAA",
+                   "pass": bool(rA["alpha"]["per year"] > 0 and rA["alpha"]["one-sided p"] < 0.05 and rB["alpha"]["per year"] > 0
+                                and all(r["TAA"]["max drawdown"] >= r["SAA (same band and costs)"]["max drawdown"] for r in (rA, rB)))}
+            preserve(rc.D / "taa_vol_test_verdict.json").write_text(json.dumps(fin, indent=1))
+            res = {"this part": res, "verdict": fin}
     else:
         res, T = run(f["eq_xs"], f["rf"], R["tsy_tot"], daily["Mkt-RF"], "1973-01-31", "2014-12-31", cfg)
         res = {"US 1973-2014 (development, not a clean test)": res}
