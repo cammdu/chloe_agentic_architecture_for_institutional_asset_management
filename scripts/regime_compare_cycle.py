@@ -35,6 +35,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from regime_model import answer_keys as ak, scoring as sc  # noqa: E402
+from regime_model.results_archive import preserve  # noqa: E402
 from regime_model.pit_data import PointInTimeStore  # noqa: E402
 from regime_model.realtime_key import REALTIME_START, realtime_cycle_key  # noqa: E402
 
@@ -130,7 +131,7 @@ def report(P, idx, key, ref, clim_name, path, periods):
             r[f"{a}-{b[2:]}"] = loss[n][m].mean()
         rows.append(r)
     out = pd.DataFrame(rows).set_index("model")
-    out.to_csv(path)
+    out.to_csv(preserve(path))
     pd.set_option("display.width", 300)
     print(out.round(3).to_string())
 
@@ -177,7 +178,7 @@ def main():
             r[f"{a}-{b[2:]}"] = loss[n][m].mean()
         rows.append(r)
     out = pd.DataFrame(rows).set_index("model")
-    out.to_csv(D / "compare_cycle_dev.csv")
+    out.to_csv(preserve(D / "compare_cycle_dev.csv"))
     pd.set_option("display.width", 250)
     print(out.round(3).to_string())
     print("transition share of months (h=1):", round(float(trans[1].mean()), 3))

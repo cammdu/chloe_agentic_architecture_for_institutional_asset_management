@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import regime_compare_cycle as rc  # noqa: E402
 from regime_model import answer_keys as ak, calibration as cal, scoring as sc  # noqa: E402
+from regime_model.results_archive import preserve  # noqa: E402
 from regime_model.pit_data import PointInTimeStore  # noqa: E402
 from regime_model.realtime_key import realtime_cycle_key  # noqa: E402
 
@@ -77,7 +78,7 @@ def main():
     c, u = res["calibrated"], res["champion"]
     res["adopt"] = bool(c["worst ECE h1"] < u["worst ECE h1"] and c["weighted"] <= u["weighted"])
     out = rc.D / "calibration_dev.json"
-    out.write_text(json.dumps(res, indent=1, default=float))
+    preserve(out).write_text(json.dumps(res, indent=1, default=float))
     print(json.dumps({k: res[k] for k in ("adopt", "DM calibrated vs champion", "ECE noise band h1")}, indent=1))
     for n in ("champion", "calibrated", "champion, months with an active map", "calibrated, months with an active map"):
         r = res[n]

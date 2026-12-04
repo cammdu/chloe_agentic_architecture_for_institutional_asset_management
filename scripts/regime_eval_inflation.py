@@ -16,6 +16,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from regime_model import answer_keys as ak  # noqa: E402
+from regime_model.results_archive import preserve  # noqa: E402
 from regime_model import inflation_switches as isw  # noqa: E402
 from regime_model.inflation_filter import (InflationParams, TrendParams, filter_inflation,  # noqa: E402
                                            filter_inflation_trend, first_print_yoy, fit_local_level,
@@ -84,7 +85,7 @@ def main(end: pd.Timestamp = DEV_END, v1: bool = False) -> None:
     df = pd.DataFrame(rows).set_index("date")
     out = Path("data/regime_model/eval_inflation_dev_v1.csv" if v1 else "data/regime_model/eval_inflation_dev.csv")
     out.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(out)
+    df.to_csv(preserve(out))
     for name in ("ll", "ll_clim"):
         per_h = {h: df[f"{name}_h{h}"].mean() for h in WEIGHTS}
         print(name, {h: round(v, 3) for h, v in per_h.items()}, "weighted", round(sum(WEIGHTS[h] * per_h[h] for h in WEIGHTS), 3))

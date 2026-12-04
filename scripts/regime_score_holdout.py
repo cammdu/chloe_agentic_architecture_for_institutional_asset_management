@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import regime_compare_cycle as rc  # noqa: E402
 from regime_calibrate_cycle import ece_noise_band, ensemble_inputs, label_fn  # noqa: E402
 from regime_model import answer_keys as ak, calibration as cal, scoring as sc  # noqa: E402
+from regime_model.results_archive import preserve  # noqa: E402
 from regime_model.pit_data import PointInTimeStore  # noqa: E402
 
 H, K = (0, 1, 3), 4
@@ -95,7 +96,7 @@ def main():
            "main: targets settled": run(settled),
            "sensitivity: targets <= 2022-09 (published OECD dates only)": run(ak.OECD_LAST_MONTH + pd.offsets.MonthEnd(0)),
            "calibration fits": [(str(d.date()), n, t) for d, n, t in log if d >= idx_h[0]]}
-    (rc.D / "holdout_cycle_scores.json").write_text(json.dumps(res, indent=1, default=float))
+    preserve(rc.D / "holdout_cycle_scores.json").write_text(json.dumps(res, indent=1, default=float))
     MARKER.write_text(f"scored {pd.Timestamp.now().isoformat()}\n")
     for part in ("main: targets settled", "sensitivity: targets <= 2022-09 (published OECD dates only)"):
         r = res[part]

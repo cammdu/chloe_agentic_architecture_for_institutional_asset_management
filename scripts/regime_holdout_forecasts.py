@@ -14,6 +14,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from regime_model import answer_keys as ak, cycle_direct as cd, cycle_factor as cf, inputs  # noqa: E402
+from regime_model.results_archive import preserve  # noqa: E402
 from regime_model.pit_data import PointInTimeStore  # noqa: E402
 from regime_model.realtime_key import realtime_cycle_key  # noqa: E402
 
@@ -44,7 +45,7 @@ def main(end: pd.Timestamp) -> None:
                 rec[f"p_{name}_h{h}"] = p[k]
         rows.append(rec)
     out = Path("data/regime_model/holdout_cycle_direct.csv")
-    pd.DataFrame(rows).set_index("date").to_csv(out)
+    pd.DataFrame(rows).set_index("date").to_csv(preserve(out))
     print("wrote", out, len(rows), "months")
 
 

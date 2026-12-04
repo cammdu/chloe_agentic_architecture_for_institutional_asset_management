@@ -18,6 +18,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from regime_model import answer_keys as ak, cycle_direct as cd, cycle_factor as cf, cycle_model as cm, inputs  # noqa: E402
+from regime_model.results_archive import preserve  # noqa: E402
 from regime_model.pit_data import PointInTimeStore  # noqa: E402
 from regime_model.realtime_key import REALTIME_START, realtime_cycle_key  # noqa: E402
 
@@ -70,7 +71,7 @@ def main(end: pd.Timestamp = DEV_END, markov: bool = False, realtime: bool = Fal
     out = Path("data/regime_model/eval_cycle_dev_markov.csv" if markov else
                "data/regime_model/eval_cycle_dev_realtime.csv" if realtime else "data/regime_model/eval_cycle_dev.csv")
     out.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(out)
+    df.to_csv(preserve(out))
     for name in ("ll", "ll_clim"):
         per_h = {h: df[f"{name}_h{h}"].mean() for h in WEIGHTS}
         print(name, {h: round(v, 3) for h, v in per_h.items()}, "weighted", round(sum(WEIGHTS[h] * per_h[h] for h in WEIGHTS), 3))
