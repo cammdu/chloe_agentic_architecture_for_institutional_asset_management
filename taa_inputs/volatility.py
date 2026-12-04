@@ -30,6 +30,16 @@ def realised_vol(daily_xs: pd.Series) -> pd.Series:
     return v
 
 
+MONTHLY_WINDOW = 6
+
+
+def realised_vol_monthly(monthly_xs: pd.Series) -> pd.Series:
+    """Substitute when no daily data exist (emerging markets; fixed 4 Dec 2026 before that test ran):
+    sigma_t = sqrt(12 * mean of squared monthly excess returns over months t-5..t). Noisier and slower than the daily
+    estimate, so it reacts later to a volatility spike."""
+    return np.sqrt(12 * np.square(monthly_xs).rolling(MONTHLY_WINDOW, min_periods=MONTHLY_WINDOW).mean())
+
+
 def normal_vol(sig: pd.Series) -> pd.Series:
     return sig.expanding(MIN_MONTHS).median()
 

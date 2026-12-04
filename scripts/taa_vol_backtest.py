@@ -73,8 +73,9 @@ def load(name_part, daily):
     raise FileNotFoundError(name_part)
 
 
-def run(eq_xs, rf, bond_tot, daily_xs, start, end, cfg):
-    sig = vm.realised_vol(daily_xs); star = vm.normal_vol(sig)
+def run(eq_xs, rf, bond_tot, daily_xs, start, end, cfg, monthly_vol=False):
+    sig = vm.realised_vol_monthly(eq_xs.dropna()) if monthly_vol else vm.realised_vol(daily_xs)
+    star = vm.normal_vol(sig)
     A = pd.DataFrame({"equity": eq_xs + rf, "bonds": bond_tot, "tbills": rf}).dropna()
     saa = np.array([cfg["saa_weights"]["value"][k] for k in dc.ASSETS])
     m = cfg["risk_budget"]["max_tilt_per_asset"]["value"]
@@ -141,8 +142,12 @@ def main():
             res, T = run(f["eq_xs"], f["rf"], aaa, daily["Mkt-RF"], "1926-07-31", "1972-12-31", cfg)
             name = "taa_vol_test_A_us_pre1973"
         else:
-            em, em_d = load("Emerging_5_Factors_CSV", False), load("Emerging_5_Factors_Daily", True)
-            res, T = run(em["Mkt-RF"], em["RF"], R["tsy_tot"], em_d["Mkt-RF"], "1989-07-31", "2030-12-31", cfg)
+            # French publishes no daily EM file, so part B uses the monthly volatility estimate
+            # (volatility.realised_vol_monthly), fixed before running. Everything else is unchanged.
+            em = load("Emerging_5_Factors_CSV", False)
+            em = em[em["Mkt-RF"] > -99]
+            res, T = run(em["Mkt-RF"], em["RF"], R["tsy_tot"], None, "1989-07-31", "2030-12-31", cfg, monthly_vol=True)
+            res["note"] = "volatility estimated from the last 6 MONTHLY returns (no daily EM data exist), unlike the daily US version"
             name = "taa_vol_test_B_em"
         preserve(rc.D / f"{name}.json").write_text(json.dumps(res, indent=1, default=float))
         T.to_csv(preserve(rc.D / f"{name}_months.csv"))
