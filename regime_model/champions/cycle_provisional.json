@@ -1,0 +1,172 @@
+{
+ "status": "provisional champion; holdout scored once on 4 Dec 2026 (fails the calibration guardrail; see holdout)",
+ "decided": "2026-12-02, by Chloe",
+ "dimension": "business-cycle phase (Recovery, Expansion, Late-cycle, Recession)",
+ "model": "Ensemble 50/50: 0.5 direct Bayesian multinomial logit + 0.5 calibrated persistence",
+ "components": {
+  "direct": "regime_model/cycle_direct.py: fit_direct / forecast; slopes ~ N(0, 0.3), intercepts ~ N(0, 100); one model per lead 0..6; PG Gibbs; seed 20261202",
+  "persistence": "regime_model/cycle_direct.py: persistence(); p(k | last known label j) = (n_jk + 1) / (n_j + 4), label lag 24 months",
+  "combination": "regime_model/cycle_direct.py: ensemble(); ENSEMBLE_WEIGHT = 0.5, fixed, not fitted"
+ },
+ "features": [
+  "f",
+  "f3",
+  "f12",
+  "gap_u",
+  "dgap_u",
+  "du12",
+  "curve",
+  "spread",
+  "nfci"
+ ],
+ "evaluation": {
+  "window": "1980-01 to 2014-12, monthly walk-forward, yearly refit, data as published on each date",
+  "objective": "0.2 LL(h=0) + 0.5 LL(h=1) + 0.3 LL(h=3), natural log, p floored at 0.002",
+  "weighted_log_loss": {
+   "ensemble": 1.171,
+   "direct": 1.306,
+   "persistence": 1.31,
+   "climatology": 1.391,
+   "markov_switching": 1.397
+  },
+  "skill_vs_climatology": 0.158,
+  "diebold_mariano_p": {
+   "vs_direct": 0.041,
+   "vs_persistence": 0.008
+  },
+  "worst_calibration_error_h1": {
+   "ensemble": 0.137,
+   "direct": 0.242,
+   "persistence": 0.163,
+   "guardrail": 0.05,
+   "passes": false
+  },
+  "transition_months_weighted_ll": {
+   "ensemble": 1.188,
+   "direct": 1.338,
+   "persistence": 1.32
+  },
+  "stable_months_weighted_ll": {
+   "ensemble": 1.163,
+   "direct": 1.29,
+   "persistence": 1.306
+  },
+  "temperature_recalibration": "tested walk-forward; optimal T about 1.0, log loss worse (1.195); not applied",
+  "reproducibility": "direct walk-forward rerun from scratch matched every probability exactly",
+  "scripts": [
+   "scripts/regime_eval_cycle.py",
+   "scripts/regime_compare_cycle.py"
+  ]
+ },
+ "known_weaknesses": [
+  "fails the 5pp calibration guardrail (Recovery over-forecast, Expansion under-forecast)",
+  "1996-2005 weakest period (1.348 vs climatology 1.395)",
+  "2001-07 (dev): 2001-03 the NBER trough was announced only in Jul 2003, so real-time labels said Recession while the final key says Late-cycle; 2004-07 the real-time gap was negative (Recovery) while today's data put it positive (Expansion 81% of months). Both are label-timing and gap-revision problems, not model features."
+ ],
+ "rejected_alternatives": {
+  "markov_switching_emission_model": 1.397,
+  "direct_with_half_cauchy_hyperprior": 1.581
+ },
+ "realtime_label_test": {
+  "date": "2026-12-02",
+  "window": "1992-01 to 2014-12 (first GDP and potential GDP vintages), scored against the final reference key",
+  "setup": "regime_model/realtime_key.py; direct trained on the real-time key at each refit (labels <= refit - 24 months); persistence uses the latest real-time classification at each forecast date; climatology from settled real-time labels",
+  "weighted_log_loss_realtime": {
+   "ensemble": 1.247,
+   "direct": 1.395,
+   "persistence": 1.628,
+   "climatology": 1.576
+  },
+  "weighted_log_loss_retrospective_same_window": {
+   "ensemble": 1.107,
+   "direct": 1.103,
+   "persistence": 1.311,
+   "climatology": 1.406
+  },
+  "diebold_mariano_p_vs_realtime_ensemble": {
+   "direct": 0.252,
+   "persistence": 0.0,
+   "climatology": 0.013
+  },
+  "worst_calibration_error_h1_realtime": {
+   "ensemble": 0.161,
+   "direct": 0.233,
+   "persistence": 0.221,
+   "climatology": 0.125
+  },
+  "conclusion": "ensemble remains the best real-time model; real-time labels cost about 0.14 in weighted log loss",
+  "superseded_4_dec_2026": "Scores in this section predate the base-year fix in realtime_key.py (potential GDP in old chained dollars after GDP rebasings, 7 windows since 1992). Corrected real-time scores 1992-2014: ensemble 1.149, direct 1.189, persistence 1.430, climatology 1.407; ensemble skill +18.3% (DM p = 0.011 vs climatology, 0.567 vs direct, 0.001 vs persistence); worst ECE h1 15.8pp; hit rate h1 47.8%."
+ },
+ "calibration_fix": {
+  "spec": "regime_model/calibration.py (per-phase log-linear map, 4 parameters, fixed priors, walk-forward; adoption rule pre-registered in commit 838483d)",
+  "dev result, real time 1992-2014": {
+   "champion": {
+    "weighted": 1.149,
+    "worst ECE h1": 0.158
+   },
+   "recalibrated": {
+    "weighted": 1.28,
+    "worst ECE h1": 0.195
+   }
+  },
+  "decision": "rejected by its own rule (worse log loss and worse worst-ECE)",
+  "why": "the map is fitted to real-time labels, and the Recovery/Expansion split of the real-time key disagrees with the final key for long stretches because CBO potential GDP is revised by 2-3 points (e.g. 2004-07: real-time gap -1 to -1.5%, today +0.9 to +1.6%). The labels the map learns from are not the labels it is scored on.",
+  "ECE noise band h1, dev (perfectly calibrated forecasts, same sample)": {
+   "median": 0.064,
+   "p95": 0.087
+  }
+ },
+ "holdout": {
+  "scored": "2026-12-04, once (data/regime_model/HOLDOUT_SCORED; scripts/regime_score_holdout.py refuses a second run)",
+  "sample": "decisions 2015-01 to 2024-08 (116 months); targets settled (<= today - 24 months); final key with replica Late-cycle dates after Sep 2022",
+  "weighted log loss": {
+   "ensemble": 1.217,
+   "direct": 1.327,
+   "persistence": 1.584,
+   "climatology": 1.452,
+   "recalibrated ensemble (rejected)": 1.317
+  },
+  "ensemble skill vs climatology": 0.162,
+  "DM p, ensemble vs": {
+   "climatology": 0.107,
+   "direct": 0.424,
+   "persistence": 0.001
+  },
+  "hit rate h1": {
+   "ensemble": 0.474,
+   "direct": 0.509,
+   "persistence": 0.414,
+   "climatology": 0.207
+  },
+  "two-way hit h1 (Late-cycle or Recession vs not)": {
+   "ensemble": 0.707,
+   "always not late": 0.741
+  },
+  "worst ECE h1": {
+   "ensemble": 0.27,
+   "noise band p95": 0.131
+  },
+  "subperiods (ensemble / climatology)": {
+   "2015-19": [
+    0.875,
+    1.381
+   ],
+   "2020-21": [
+    1.945,
+    1.358
+   ],
+   "2022-24": [
+    1.312,
+    1.656
+   ]
+  },
+  "sensitivity, targets <= Sep 2022 (published OECD dates only, 90 months)": {
+   "ensemble": 1.178,
+   "direct": 1.173,
+   "climatology": 1.386,
+   "skill": 0.15,
+   "DM p vs climatology": 0.206
+  },
+  "verdict": "beats climatology by 16% and persistence clearly, but the edge over climatology is not significant (p = 0.11) and calibration fails badly (27pp, Expansion). Fails the pre-registered pass rule (every guardrail met); the disprover comparison was not run."
+ }
+}
