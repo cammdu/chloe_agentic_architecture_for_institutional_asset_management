@@ -68,3 +68,9 @@ drawdown cut >= 5pp in 85% of resamples. Live: the FX sleeve is logged monthly a
 - **R1 replication of the locked 12-month overlay: passes.** Max drawdown −31.2% vs SAA −41.7% (10.5pp cut); return gap −0.74%/yr (limit −0.75); Sharpe 0.58 vs 0.55.
 - **R2 blend: fails.** Drawdown only 0.1pp better than base, return 0.32%/yr lower, turnover 0.81 vs 0.61. It did not help in 2020 Q1 (−14.3% vs −14.5%) and hurt in 2000–02.
 - Warning: worst calm 5-year window for the base overlay here is −2.7%/yr vs SAA, above the 2.0%/yr IPS limit set earlier today.
+
+## Step 4 idea 2: daily volatility scaling on the trend overlay (scored once, 8 Dec 2026)
+`taa_daily_vol_test.json`, `_months.csv`; pre-registered in e4b3951. Four French daily regions (Europe, Japan, Asia Pacific ex Japan, North America), equity only, Sep 1995 to Oct 2026. **Fails** the adoption rule.
+- Trend + daily vol vs trend alone: max drawdown −30.9% vs −35.8% (4.9pp better), but return 4.48% vs 5.63%/yr (−1.16%/yr; limit −0.25). Sharpe 0.47 vs 0.48: it mostly holds less equity rather than timing better.
+- It did help in fast falls: 2020 Q1 −18.2% vs −22.4%, 2022 −13.3% vs −17.3%, 2008 −24.4% vs −35.8%.
+- Same picture without North America. Trend alone vs hold here: drawdown −35.8% vs −54.4%, Sharpe 0.48 vs 0.41 (a third, partly overlapping confirmation of the overlay).
