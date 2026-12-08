@@ -55,3 +55,10 @@ Result (Jan 1984 to Dec 2025): combined net 1.9%/yr, vol 4.1%, Sharpe 0.46, NW t
 sleeve: return 5.98% vs SAA 5.77%/yr, Sharpe 0.66 vs 0.55, max drawdown −27.9% vs −35.8%. Meets C1 (drawdown), C2 (cost)
 and C4 (risk); misses C3: worst calm 5-year window gives up 2.0%/yr against a 1.5% limit (early-1990s whipsaw, from the trend
 part). Results in the project results folder.
+
+## Robustness report (8 Dec 2026): robust
+`scripts/taa_robustness.py`. Every nearby setting (trend lookback 9-15 months, downtrend keep 0.33-0.67, 2x costs, FX
+momentum 9/15, FX leave-one-out, FX size 0.375-0.625x) still meets the drawdown and cost criteria; the FX sleeve stays
+positive in every variant (1.4-2.1%/yr). Combo lost less than the SAA in all five >15% drawdowns since 1984. Bootstrap:
+drawdown cut >= 5pp in 85% of resamples. Live: the FX sleeve is logged monthly as fx_g10 from the Nov 2026 decision
+(GBP out until a UK rate source replaces the OECD series, which stops in Jan 2026).
