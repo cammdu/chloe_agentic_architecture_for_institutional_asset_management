@@ -41,8 +41,11 @@ So no return edge is claimed. What the evidence does support is drawdown reducti
 
 Result files live in the project files under `regime_model/results/`. The scripts are in `scripts/taa_*.py`, and live tracking is `scripts/live_track.py`.
 
-## Currency carry + momentum (pre-registered 8 Dec 2026, not yet scored)
+## Currency carry + momentum (pre-registered 8 Dec 2026, scored once 8 Dec 2026: passes)
 `fx.py`, `config_fx.json`, `scripts/taa_fx_backtest.py`. Nine G10 currencies against the USD (FRED H.10 spot, OECD 3-month
 rates), 0.5 rate-differential carry + 0.5 12-month time-series momentum, each sleeve at 5% ex-ante vol, 5bp costs.
 Pass rule: net mean > 0 with one-sided NW(6) p < 0.05 over the whole window AND net mean > 0 from 2000 on.
 Written before any exchange-rate data was downloaded. Scored once (`TAA_FX_SCORED` marker).
+Result (Jan 1984 to Dec 2025): combined net 1.9%/yr, vol 4.1%, Sharpe 0.46, NW t 2.82, one-sided p 0.002. Flat since 2015
+(-0.04%/yr). Carry loses in equity sell-offs (-0.77%/month when US equities fall >5%); momentum gains (+1.06%), so the
+50/50 mix is roughly neutral there (+0.15%). Files in the project results folder: taa_fx_test.json, taa_fx_test_months.csv.
