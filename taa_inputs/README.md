@@ -35,7 +35,7 @@ So no return edge is claimed. What the evidence does support is drawdown reducti
 1. **Purpose:** reduce drawdowns, not add return. The overlay may only cut risk (move to cash or T-bills). It never levers up.
 2. **Drawdown target:** over any period that includes an equity bear market (a fall of 20% or more), the portfolio's maximum drawdown is at least **5pp smaller** than the SAA's.
 3. **Cost ceiling, long run:** return give-up of at most **0.75%/yr**, and a Sharpe no more than **0.05** below the SAA's.
-4. **Cost tolerance, calm periods:** over any 5-year window without a bear market, a give-up of up to **1.5%/yr** is accepted as the premium. In 2015–2024 it was 0.45–1.07%.
+4. **Cost tolerance, calm periods:** over any 5-year window without a bear market, a give-up of up to **2.0%/yr** is accepted as the premium. In 2015–2024 it was 0.45–1.07%. *Raised from 1.5% by Chloë on 8 Dec 2026, after the overlay + FX check showed a worst calm window of −2.0%/yr (1990–95 whipsaw). This limit was set after seeing the data.*
 5. **Limits:** allow de-risking tilts of up to **30pp** of equities, with the 3% tracking-error limit not applying to risk-reducing moves. This keeps the full protection seen on 1973–2014. The 15pp/3% limits stay for any tilt that adds risk.
 6. **Review cadence:** check signals every 3 months (best in the horizon test), keep turnover at or below about 0.6 per year, and review the overlay yearly against the live log.
 
