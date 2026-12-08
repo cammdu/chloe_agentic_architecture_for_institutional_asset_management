@@ -1,0 +1,48 @@
+{
+  "name": "US recession risk test (NY Fed-style yield-curve probit, Sahm robustness)",
+  "registered": "2026-12-08, written and committed before any run of the test",
+  "requested_by": "Chloe, 8 Dec 2026",
+  "isolation": "Separate outputs only. Does not change the heat map, the deck, matrix.csv, config_crosses.json, config_tilt.json or any existing result.",
+  "signals": {
+    "us_recession_risk": {
+      "role": "primary",
+      "definition": "P(USREC at month s+12 = 1 | spread at month s), probit with a constant and the spread",
+      "spread": "GS10 minus TB3MS converted to bond-equivalent yield: BEY = 100*365*d/(360-91*d), d = TB3MS/100. Monthly averages, known at the end of the month",
+      "point_in_time": "Refit at every month-end t from 1992-01 to 2026-09. Training pairs (s, s+12) with s >= 1959-01 and target month s+12 <= t - 24 months. Labels are NBER recession months as known at t (regime_model/realtime_key.realtime_usrec: a recession counts only once NBER has announced its peak). Signal x_t = fitted probability at spread_t",
+      "source": "PointInTimeStore cache (GS10, TB3MS, USREC as of 2026-12-08); Treasury yields are not revised"
+    },
+    "sahm_realtime": {
+      "role": "robustness",
+      "definition": "FRED SAHMREALTIME (real-time Sahm rule indicator, pp), downloaded keyless from fredgraph.csv into its own new directory",
+      "timing": "Value for month m is published with the jobs report early in month m+1, so x_t = SAHMREALTIME for month t-1"
+    },
+    "references": {
+      "downturn_odds": "the existing p_rec (P(Late-cycle)+P(Recession) at h3 from the cycle model), re-scored with the same code; heat-map value at 12m: OOS R2 7.2%, CW p 0.064, net Sharpe 0.43",
+      "raw_spread": "the bond-equivalent 10y-3m spread itself, for information only"
+    }
+  },
+  "scoring": {
+    "cross": "ust2 minus baa (2y Treasuries over Baa corporates), shift 0, cost 5bp + 5bp",
+    "horizons": {"primary": 12, "secondary": [3, 6]},
+    "sample": {"first": "1992-01-31", "last": "2026-09-30", "oos_first": "2002-01-31"},
+    "method": "macro_cross_study.walk_forward (expanding OLS of the h-month forward cross return on the signal, 60-pair minimum), unchanged",
+    "metrics": ["OOS R2 vs historical mean", "Clark-West one-sided p (Newey-West, h+1 lags)", "net Sharpe of the sign trade (average of last h monthly signs, costs on position changes)", "secondary: timing-leg t of the pre-registered tilt rule from config_tilt.json"],
+    "also_reported": ["full-sample predictive beta and NW t", "probit classification at 12 months: AUC and Brier skill vs the expanding base rate, scored on NBER final labels, 1992-2025"]
+  },
+  "decision_rules": {
+    "works": "OOS R2 > 0 and CW p < 0.05 at 12 months",
+    "at_least_as_good": "OOS R2 at 12 months >= the downturn-odds value from the same run",
+    "sahm_confirms": "Sahm walk-forward beta has the same sign as the recession-risk beta at 12 months and its OOS R2 > 0",
+    "relabel": "Only if 'works' holds may the separate outputs call the signal 'US recession risk'. Any change to the heat map or deck needs Chloe's explicit approval"
+  },
+  "caveats": [
+    "The 2y Treasuries - Baa cross was picked after seeing the old signal's results, so this is a follow-up, not a fresh discovery",
+    "Only three NBER recessions (2001, 2008-09, 2020) fall in or near the scoring window",
+    "One run; no parameter is tuned after seeing results"
+  ],
+  "outputs": {
+    "script": "scripts/recession_risk_test.py",
+    "local": "data/regime_model/recession_risk/",
+    "shared": "/mnt/project-files/regime_model/results/recession_risk/"
+  }
+}
