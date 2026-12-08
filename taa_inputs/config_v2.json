@@ -1,0 +1,18 @@
+{
+ "_note": "Volatility + trend TAA, VERSION 2 (4 Dec 2026). New file: config.json, config_multi.json and v1 stay unchanged. IPS values are the ones Chloe locked on 4 Dec 2026. Frozen before any v2 result.",
+ "risk_budget": {
+  "tracking_error_limit_annual": {"value": 0.03, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval"},
+  "max_tilt_per_asset": {"value": 0.15, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval"},
+  "turnover_cap_monthly_one_way": {"value": 0.20, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval"}
+ },
+ "no_trade_band": {"value": 0.02, "source": "PLACEHOLDER default, LOCKED 2026-12-04 with Chloe's approval"},
+ "costs_bp_per_unit_traded": {"value": {"equity": 10, "rates": 5, "govt_bonds": 5, "credit": 10, "cash": 0}, "source": "as in config_multi.json"},
+ "risk_model": {"window_months": 36, "shrink_to_diagonal": 0.5},
+ "universes": {
+  "us_development": {"role": "development / context only; US data seen before", "window": ["1973-01-31", "2014-12-31"],
+                     "saa_weights": {"us_large": 0.50, "us_small": 0.10, "ust_2y": 0.0833, "ust_5y": 0.0833, "ust_10y": 0.0834, "corp_aaa": 0.075, "corp_baa": 0.075}},
+  "international_test": {"role": "clean test: these six markets were never used for a volatility test. Scored ONCE.",
+                         "window": ["1980-01-31", "2026-12-31"], "class_weights": {"equity": 0.60, "govt_bonds": 0.40}},
+  "live_us_2asset": {"role": "live paper-tracking only", "saa_weights": {"equity": 0.60, "treasury_10y": 0.40}}
+ }
+}
