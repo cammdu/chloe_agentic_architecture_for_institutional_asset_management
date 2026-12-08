@@ -49,3 +49,9 @@ Written before any exchange-rate data was downloaded. Scored once (`TAA_FX_SCORE
 Result (Jan 1984 to Dec 2025): combined net 1.9%/yr, vol 4.1%, Sharpe 0.46, NW t 2.82, one-sided p 0.002. Flat since 2015
 (-0.04%/yr). Carry loses in equity sell-offs (-0.77%/month when US equities fall >5%); momentum gains (+1.06%), so the
 50/50 mix is roughly neutral there (+0.15%). Files in the project results folder: taa_fx_test.json, taa_fx_test_months.csv.
+
+## Overlay + FX sleeve vs the proposed IPS criteria (8 Dec 2026)
+`scripts/taa_combo_check.py`, a compliance check, not a fresh test. Six markets, Feb 1984 to Dec 2025, trend overlay + 0.5x FX
+sleeve: return 5.98% vs SAA 5.77%/yr, Sharpe 0.66 vs 0.55, max drawdown −27.9% vs −35.8%. Meets C1 (drawdown), C2 (cost)
+and C4 (risk); misses C3: worst calm 5-year window gives up 2.0%/yr against a 1.5% limit (early-1990s whipsaw, from the trend
+part). Results in the project results folder.
