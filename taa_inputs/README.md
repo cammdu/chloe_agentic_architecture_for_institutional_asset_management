@@ -62,3 +62,9 @@ momentum 9/15, FX leave-one-out, FX size 0.375-0.625x) still meets the drawdown 
 positive in every variant (1.4-2.1%/yr). Combo lost less than the SAA in all five >15% drawdowns since 1984. Bootstrap:
 drawdown cut >= 5pp in 85% of resamples. Live: the FX sleeve is logged monthly as fx_g10 from the Nov 2026 decision
 (GBP out until a UK rate source replaces the OECD series, which stops in Jan 2026).
+
+## Step 4 idea 1: fast + slow trend blend on 12 fresh markets (scored once, 8 Dec 2026)
+`taa_trend_blend_test.json`, `_months.csv`; pre-registered in 7c1cdb4. Austria, Australia, Belgium, Denmark, Finland, Ireland, Netherlands, New Zealand, Norway, Spain, Sweden, Switzerland; Feb 1980 to Dec 2025.
+- **R1 replication of the locked 12-month overlay: passes.** Max drawdown −31.2% vs SAA −41.7% (10.5pp cut); return gap −0.74%/yr (limit −0.75); Sharpe 0.58 vs 0.55.
+- **R2 blend: fails.** Drawdown only 0.1pp better than base, return 0.32%/yr lower, turnover 0.81 vs 0.61. It did not help in 2020 Q1 (−14.3% vs −14.5%) and hurt in 2000–02.
+- Warning: worst calm 5-year window for the base overlay here is −2.7%/yr vs SAA, above the 2.0%/yr IPS limit set earlier today.
