@@ -1,4 +1,5 @@
 # Builds the pitch deck slides (Slides artifact). Run from the deck folder holding project/; reads data/regime_model/macro_crosses/signal_pnl.json relative to the repo root.
+import os
 Y,O,P,K="#F7CF46","#E8553A","#EF9FB4","#000000"
 NAV=["The idea","Our process","The results","Robustness","The proposal"]
 def nav(i): return '<div class="nav">'+"".join(f'<p{" class=\"on\"" if j==i else ""}>{t}</p>' for j,t in enumerate(NAV))+'</div>'
@@ -155,7 +156,7 @@ write("vixrec",nav(2)+'<h2>Fear moves credit. Recession odds don’t.</h2><p cla
 
 # ---- money slide
 import json as _j
-_d=_j.load(open("data/regime_model/macro_crosses/signal_pnl.json"))
+_d=_j.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),"data/regime_model")+"/macro_crosses/signal_pnl.json"))
 cum=_d["cum"]["combined"]; ks=list(cum)
 W3,H3=1000,320; L3,R3,T3,B3=70,20,16,48
 vals=[1.0]+[cum[k] for k in ks]; n3=len(vals)
@@ -184,7 +185,7 @@ write("money",nav(2)+'<h2>The signals make money out of sample</h2><p class="lea
  f"This is the money version of the heat map. For each of the three strongest predictive signals we ran a trading rule exactly as it would have run live: every month, refit the regression on data known at the time (point-in-time macro data, our own real-time recession odds), go long or short the pair by the sign of the forecast, hold for the forecast horizon in overlapping slices, and deduct trading costs per leg. Combined at equal risk and scaled to 5% volatility with trailing volatility: Sharpe {cb['sharpe']:.2f}, +{cb['ann']*100:.1f}% a year, {S['combined_pos_years']*100:.0f}% of years positive, worst drawdown {abs(cb['mdd'])*100:.0f}% (2007–08). Be ready for two questions. First, selection: these pairs were chosen after seeing the results, so the Sharpe is optimistic; the reality-check p-values (VIX 0.002, inflation 0.04, recession 0.05) account for that search per signal. Second, the benchmark: always holding the historical average direction of each pair earns a similar Sharpe for the inflation and recession trades (0.62 and 0.46), so much of their profit is a static tilt; the VIX trade is the pure timing gain (its static version loses money, Sharpe −0.05). The proposal is to run these three live, pre-registered, before allocating capital.")
 
 # ---- tilt slide
-_t=_j.load(open("data/regime_model/macro_crosses/tilt_test.json"))
+_t=_j.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),"data/regime_model")+"/macro_crosses/tilt_test.json"))
 PT=_t["portfolio_3_predictive"]
 tb_rows=[("Change in VIX","AAA − Baa",_t["dvix: aaa-baa 3m"]),("Inflation direction","Cash − equities",_t["infl_dir: cash-us_eq 6m"]),("Recession odds","2y UST − Baa",_t["p_rec: ust2-baa 12m"]),("All three","5% vol portfolio",PT)]
 GR="#C9C4BC"
