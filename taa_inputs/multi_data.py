@@ -127,6 +127,29 @@ def intl_universe():
     return finish(X, L, C, classes)
 
 
+FRESH_COUNTRIES = {"AT": "Austria", "AU": "Austrlia", "BE": "Belgium", "DK": "Denmark", "FI": "Finland", "IE": "Ireland",
+                   "NL": "Nethrlnd", "NZ": "NewZland", "NO": "Norway", "ES": "Spain", "SE": "Sweden", "CH": "Swtzrlnd"}
+
+
+def country_universe(countries: dict):
+    """As intl_universe, for any French country files that have OECD 10-year and 3-month rates (8 Dec 2026)."""
+    X, L, C = {}, {}, {}
+    for cc in countries:
+        y = fred(f"IRLTLT01{cc}M156N", "mean")
+        cash = fred(f"IR3TIB01{cc}M156N", "mean")
+        X[f"bd_{cc}"] = bond_return(y, 10) - cash.shift(1).reindex(y.index) / 12
+        L[f"bd_{cc}"] = y; C[f"bd_{cc}"] = y - cash
+    eq_tot, eq_px = intl_equity()
+    rf = us_cash()
+    for cc, name in countries.items():
+        if name in eq_tot:
+            X[f"eq_{cc}"] = eq_tot[name] - rf
+            L[f"eq_{cc}"] = np.nan
+            C[f"eq_{cc}"] = (eq_tot[name] - eq_px[name]).rolling(12, min_periods=12).sum()
+    classes = {a: ("equity" if a.startswith("eq_") else "govt_bonds") for a in X}
+    return finish(X, L, C, classes)
+
+
 def intl_equity():
     """Country market returns in USD with / without dividends: first block ("Value-Weight Dollar Returns, All 4 Data
     Items Not Reqd"), column Mkt, of each whitespace-delimited <Country>.Dat in the French international country files."""

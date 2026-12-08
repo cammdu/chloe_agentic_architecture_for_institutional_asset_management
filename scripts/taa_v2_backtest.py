@@ -35,6 +35,7 @@ MARKER = rc.D / "TAA_V2_TEST_SCORED"
 def simulate(X, classes, saa_fn, cfg, dates, costs, mode="both", live=False):
     """live=True: also return the decision at the last date, whose next-month return is not known yet."""
     sig, star, tsm = v2.vol(X), v2.normal(v2.vol(X)), v2.trend(X)
+    fast = v2.trend_n(X, v2.FAST_MONTHS) if mode == "blend" else None
     assets = list(X.columns); n = len(assets)
     win, shrink = cfg["risk_model"]["window_months"], cfg["risk_model"]["shrink_to_diagonal"]
     w = None; rows = []
@@ -51,6 +52,8 @@ def simulate(X, classes, saa_fn, cfg, dates, costs, mode="both", live=False):
         w = np.r_[np.where(inv, w[:-1], 0.0), w[-1]]; w = w / w.sum()
         if mode == "none":
             s = np.ones(n)
+        elif mode == "blend":
+            s = v2.scales_blend(tsm.loc[d].to_numpy(float), fast.loc[d].to_numpy(float))
         else:
             s_sig = sig.loc[d].to_numpy(float) if mode != "trend" else np.full(n, np.nan)
             s_tsm = tsm.loc[d].to_numpy(float) if mode != "vol" else np.full(n, np.nan)
