@@ -222,7 +222,7 @@ def card(col,title,sig,per,usual,hi_lab,hi,lo_lab,lo,hi_up):
             +row(hi_lab,pct(hi),UP if hi_up else DN)+row(lo_lab,pct(lo),DN if hi_up else UP)+'</table></div>')
 u1,q1=qm("infl_dir"); u2,q2=qm("dvix"); u3,q3=qm("p_rec")
 cards=('<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:56px;margin-top:40px">'
- +card(Y,"Equities over cash","Signal: is core inflation speeding up?","6 months",u1,"Inflation slowing most",q1[0],"Inflation speeding up most",q1[4],True)
+ +card(Y,"Equities over cash","Signal: inflation direction (speeding up or slowing?)","6 months",u1,"Inflation slowing most",q1[0],"Inflation speeding up most",q1[4],True)
  +card(O,"Baa over 2y Treasuries","Signal: our real-time recession odds","12 months",u3,"Recession odds lowest",q3[0],"Recession odds highest",q3[4],True)
  +card(P,"Baa over AAA bonds","Signal: has VIX just jumped?","3 months",u2,"VIX fell most",q2[0],"VIX jumped most",q2[4],True)+'</div>')
 flow=('<div style="display:flex;gap:18px;align-items:center;margin-top:36px;font-size:23px;font-weight:700;white-space:nowrap">'
