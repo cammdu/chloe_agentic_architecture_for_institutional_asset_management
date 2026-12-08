@@ -1,0 +1,25 @@
+{
+ "_note": "Currency carry + time-series momentum test (Chloe, 8 Dec 2026). Frozen before any FX data was downloaded: no exchange-rate series had been fetched or looked at in this project before this commit. Do not edit after the test is scored.",
+ "currencies": {
+  "GBP": {"spot": "DEXUSUK", "quote": "usd_per_fx", "rate": "IR3TIB01GBM156N"},
+  "JPY": {"spot": "DEXJPUS", "quote": "fx_per_usd", "rate": "IRSTCI01JPM156N", "rate_note": "call rate, as in multi_data.py: the OECD 3-month series starts only in 2002"},
+  "EUR": {"spot": "DEXUSEU", "quote": "usd_per_fx", "rate": "IR3TIB01DEM156N", "rate_fallback": "IR3TIB01EZM156N",
+          "before_1999": {"spot": "DEXGEUS", "quote": "fx_per_usd", "dem_per_eur": 1.95583}},
+  "CHF": {"spot": "DEXSZUS", "quote": "fx_per_usd", "rate": "IR3TIB01CHM156N"},
+  "CAD": {"spot": "DEXCAUS", "quote": "fx_per_usd", "rate": "IR3TIB01CAM156N"},
+  "AUD": {"spot": "DEXUSAL", "quote": "usd_per_fx", "rate": "IR3TIB01AUM156N"},
+  "NZD": {"spot": "DEXUSNZ", "quote": "usd_per_fx", "rate": "IR3TIB01NZM156N"},
+  "SEK": {"spot": "DEXSDUS", "quote": "fx_per_usd", "rate": "IR3TIB01SEM156N"},
+  "NOK": {"spot": "DEXNOUS", "quote": "fx_per_usd", "rate": "IR3TIB01NOM156N"}
+ },
+ "usd_rate": "IR3TIB01USM156N",
+ "momentum_months": 12,
+ "min_currencies": 6,
+ "vol_target_annual": 0.05,
+ "max_gross_leverage": 3.0,
+ "risk_model": {"window_months": 36, "min_months": 24, "shrink_to_diagonal": 0.5, "source": "same window and shrinkage as the TAA steps, not tuned"},
+ "costs_bp_per_unit_traded": {"value": 5, "source": "conservative for G10 spot plus forward roll; same 5bp as government bonds in the TAA configs"},
+ "sleeve_weights": {"carry": 0.5, "momentum": 0.5, "source": "equal: no prior test in this project favours either"},
+ "window": {"first": "first month-end with at least min_currencies investable", "last": "2025-11-30",
+            "source": "same last decision month as the other international tests"}
+}
