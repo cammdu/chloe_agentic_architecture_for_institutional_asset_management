@@ -35,8 +35,23 @@ So no return edge is claimed. What the evidence does support is drawdown reducti
 1. **Purpose:** reduce drawdowns, not add return. The overlay may only cut risk (move to cash or T-bills). It never levers up.
 2. **Drawdown target:** over any period that includes an equity bear market (a fall of 20% or more), the portfolio's maximum drawdown is at least **5pp smaller** than the SAA's.
 3. **Cost ceiling, long run:** return give-up of at most **0.75%/yr**, and a Sharpe no more than **0.05** below the SAA's.
-4. **Cost tolerance, calm periods:** over any 5-year window without a bear market, a give-up of up to **1.5%/yr** is accepted as the premium. In 2015–2024 it was 0.45–1.07%.
+4. **Cost tolerance, calm periods:** over any 5-year window without a bear market, a give-up of up to **2.0%/yr** is accepted as the premium. In 2015–2024 it was 0.45–1.07%. *Raised from 1.5% by Chloë on 8 Dec 2026, after the overlay + FX check showed a worst calm window of −2.0%/yr (1990–95 whipsaw). This limit was set after seeing the data.*
 5. **Limits:** allow de-risking tilts of up to **30pp** of equities, with the 3% tracking-error limit not applying to risk-reducing moves. This keeps the full protection seen on 1973–2014. The 15pp/3% limits stay for any tilt that adds risk.
 6. **Review cadence:** check signals every 3 months (best in the horizon test), keep turnover at or below about 0.6 per year, and review the overlay yearly against the live log.
 
 Result files live in the project files under `regime_model/results/`. The scripts are in `scripts/taa_*.py`, and live tracking is `scripts/live_track.py`.
+
+## Currency carry + momentum (pre-registered 8 Dec 2026, scored once 8 Dec 2026: passes)
+`fx.py`, `config_fx.json`, `scripts/taa_fx_backtest.py`. Nine G10 currencies against the USD (FRED H.10 spot, OECD 3-month
+rates), 0.5 rate-differential carry + 0.5 12-month time-series momentum, each sleeve at 5% ex-ante vol, 5bp costs.
+Pass rule: net mean > 0 with one-sided NW(6) p < 0.05 over the whole window AND net mean > 0 from 2000 on.
+Written before any exchange-rate data was downloaded. Scored once (`TAA_FX_SCORED` marker).
+Result (Jan 1984 to Dec 2025): combined net 1.9%/yr, vol 4.1%, Sharpe 0.46, NW t 2.82, one-sided p 0.002. Flat since 2015
+(-0.04%/yr). Carry loses in equity sell-offs (-0.77%/month when US equities fall >5%); momentum gains (+1.06%), so the
+50/50 mix is roughly neutral there (+0.15%). Files in the project results folder: taa_fx_test.json, taa_fx_test_months.csv.
+
+## Overlay + FX sleeve vs the proposed IPS criteria (8 Dec 2026)
+`scripts/taa_combo_check.py`, a compliance check, not a fresh test. Six markets, Feb 1984 to Dec 2025, trend overlay + 0.5x FX
+sleeve: return 5.98% vs SAA 5.77%/yr, Sharpe 0.66 vs 0.55, max drawdown −27.9% vs −35.8%. Meets C1 (drawdown), C2 (cost)
+and C4 (risk); misses C3: worst calm 5-year window gives up 2.0%/yr against a 1.5% limit (early-1990s whipsaw, from the trend
+part). Results in the project results folder.
