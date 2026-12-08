@@ -8,7 +8,7 @@ Pedersen 2012). Nothing below is tuned.
 
 Data (FRED, free, no API key; data/regime_model/market/<id>.csv with columns date,value):
     spot  H.10 daily noon rates, month-end = last daily value in the month, converted to USD per unit of currency
-          EUR: DEXGEUS (DEM) until Dec 1998, converted at 1.95583 DEM/EUR; DEXUSEU from Jan 1999
+          EUR: DEXUSEU from Jan 1999 only (FRED no longer serves the DEM series DEXGEUS)
     rates OECD 3-month interbank rates, monthly averages, % a year (JPY: call rate; USD: IR3TIB01USM156N)
 
 Return of a long position in currency i, funded in USD, decision at month end t, earned over month t+1:
@@ -18,7 +18,9 @@ Return of a long position in currency i, funded in USD, decision at month end t,
 Signals at month end t (data through month t only; spot is a month-end value, so no averaging overlap):
     CARRY_i = r_{i,t} - r_{us,t}
     MOM_i   = sum_{k=0..11} ln(1 + x_{i,t-k})
-Investable at t: S at t and t+1, r_i and r_us at t, and 12 months of x for MOM.
+    a one-month gap in a rate series is carried forward from the month before (US Apr 2020 is missing)
+Investable at t: S at t and t+1, r_i and r_us at t, 12 months of x for MOM, and at least 24 months of x for the
+covariance (risk_model.min_months), so a new currency enters only once it can be risk-modelled.
 
 Weights:
     carry sleeve     rank CARRY across investable currencies (1 = lowest); w_i = rank_i - mean(rank): long high-rate,
@@ -56,8 +58,8 @@ def _usd_per_fx(sid, quote):
     return s if quote == "usd_per_fx" else 1.0 / s
 
 
-def _rate(sid):
-    return (_series(sid) / 100).resample("ME").mean().dropna()
+def _rate(sid, fill=1):
+    return (_series(sid) / 100).resample("ME").mean().ffill(limit=fill).dropna()
 
 
 def load(cfg=None):
@@ -66,16 +68,13 @@ def load(cfg=None):
     S, R = {}, {}
     for c, d in cfg["currencies"].items():
         s = _usd_per_fx(d["spot"], d["quote"])
-        if "before_1999" in d:
-            b = d["before_1999"]
-            old = _usd_per_fx(b["spot"], b["quote"]) * b["dem_per_eur"]
-            s = pd.concat([old.loc[:"1998-12-31"], s.loc["1999-01-01":]])
         S[c] = s
-        r = _rate(d["rate"])
+        fill = cfg.get("rate_gap_fill_months", 1)
+        r = _rate(d["rate"], fill)
         if "rate_fallback" in d and (M / f"{d['rate_fallback']}.csv").exists():
-            r = r.combine_first(_rate(d["rate_fallback"]))
+            r = r.combine_first(_rate(d["rate_fallback"], fill))
         R[c] = r
-    return pd.DataFrame(S).sort_index(), pd.DataFrame(R).sort_index(), _rate(cfg["usd_rate"])
+    return pd.DataFrame(S).sort_index(), pd.DataFrame(R).sort_index(), _rate(cfg["usd_rate"], cfg.get("rate_gap_fill_months", 1))
 
 
 def excess_returns(S, R, r_us):
@@ -131,7 +130,9 @@ def backtest(x, carry, mom, cfg, sleeves=("carry", "momentum")):
         if t > last:
             break
         nxt = x.index[i + 1]
-        inv = [c for c in x.columns if np.isfinite(carry.at[t, c]) and np.isfinite(mom.at[t, c]) and np.isfinite(x.at[nxt, c])]
+        hist = x.loc[:t].tail(cfg["risk_model"]["window_months"]).notna().sum()
+        inv = [c for c in x.columns if np.isfinite(carry.at[t, c]) and np.isfinite(mom.at[t, c]) and np.isfinite(x.at[nxt, c])
+               and hist[c] >= cfg["risk_model"]["min_months"]]
         if len(inv) < cfg["min_currencies"]:
             if started:
                 prev[:] = 0.0

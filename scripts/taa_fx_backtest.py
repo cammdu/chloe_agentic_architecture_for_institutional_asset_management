@@ -36,7 +36,7 @@ NW_LAGS = 6
 def series_ids(cfg):
     ids = {cfg["usd_rate"]}
     for d in cfg["currencies"].values():
-        ids |= {d["spot"], d["rate"]} | ({d["before_1999"]["spot"]} if "before_1999" in d else set())
+        ids |= {d["spot"], d["rate"]}
         ids |= {d["rate_fallback"]} if "rate_fallback" in d else set()
     return sorted(ids)
 
@@ -46,7 +46,10 @@ def download(cfg):
         p = fx.M / f"{sid}.csv"
         if p.exists():
             continue
-        raw = urllib.request.urlopen(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}", timeout=60).read().decode()
+        try:
+            raw = urllib.request.urlopen(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}", timeout=60).read().decode()
+        except urllib.error.HTTPError as e:
+            print(sid, "NOT AVAILABLE:", e.code); continue
         lines = raw.strip().splitlines()
         p.write_text("date,value\n" + "\n".join(lines[1:]) + "\n")
         print(sid, len(lines) - 1, "rows")
