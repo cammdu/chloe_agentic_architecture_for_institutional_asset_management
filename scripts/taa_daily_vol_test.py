@@ -49,7 +49,8 @@ def daily(fn):
         p = [x.strip() for x in line.split(",")]
         if len(p) >= 5 and len(p[0]) == 8 and p[0].isdigit():
             rows.append((pd.Timestamp(p[0]), float(p[1]) / 100, float(p[4]) / 100))
-    return pd.DataFrame(rows, columns=["date", "mkt_rf", "rf"]).set_index("date")
+    out = pd.DataFrame(rows, columns=["date", "mkt_rf", "rf"]).set_index("date")
+    return out.mask(out <= -0.9999).dropna()                          # French marks missing data as -99.99
 
 
 def region_signals(d):
