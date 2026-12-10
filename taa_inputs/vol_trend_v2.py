@@ -81,3 +81,18 @@ def decide(w_now, w_saa, scale, Sigma, costs, cfg) -> dict:
         reasons = ["calm and trending up: hold the SAA"]
     return {"target": target, "trade": trade, "new_holdings": w_now + trade, "tracking_error": te,
             "cost": float(costs @ np.abs(trade)), "reasons": reasons}
+
+
+# Fast + slow trend blend (pre-registered 8 Dec 2026, scripts/taa_trend_blend_test.py). Additive; nothing above changes.
+FAST_MONTHS = 3
+
+
+def trend_n(x: pd.DataFrame, months: int) -> pd.DataFrame:
+    """Same as trend() with another lookback: sum of ln(1+x) over months t-months..t-1 (skips month t)."""
+    return np.log1p(x).shift(1).rolling(months, min_periods=months).sum()
+
+
+def scales_blend(tsm_slow, tsm_fast) -> np.ndarray:
+    """1 - 0.25 per negative signal: both down = 0.5 (the same deepest cut as scales()), one down = 0.75."""
+    neg = lambda a: np.isfinite(a) & (a < 0)
+    return 1.0 - 0.25 * neg(tsm_slow) - 0.25 * neg(tsm_fast)

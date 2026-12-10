@@ -1,0 +1,23 @@
+{
+  "purpose": "Tilt version of the macro-signal money test. Rules fixed and committed before the first run. Follow-up on crosses picked after the main study, so not a clean out-of-sample test of the picks themselves; it tests whether tilting adds value over holding the static direction.",
+  "picks": [
+    {"var": "dvix", "A": "aaa", "B": "baa", "h": 3},
+    {"var": "infl_dir", "A": "cash", "B": "us_eq", "h": 6},
+    {"var": "p_rec", "A": "ust2", "B": "baa", "h": 12},
+    {"var": "infl_level", "A": "cash", "B": "baa", "h": 12, "note": "secondary: no predictive evidence in the main study"}
+  ],
+  "forecast": "walk_forward() from macro_cross_study.py: expanding OLS forecast f_t and expanding historical mean m_t, data known at t",
+  "static": "position along the cross = sign(m_t), size 1 (always hold the historical direction)",
+  "rules": {
+    "tilt": "z_t = (f_t - m_t) / trailing std of (f - m) over the previous 60 months (min 24, known at t); size along the static direction = clip(1 + 0.5 * z_t * sign(m_t), 0, 2); never flips sides",
+    "extremes": "e_t = +1 if the signal is in its top quintile, -1 if in its bottom quintile, else 0, with cut-offs from the signal's own history to t (min 60 obs); size along the static direction = 1 + 0.5 * e_t * sign(b_t) * sign(m_t), b_t the expanding beta; so 0.5, 1 or 1.5"
+  },
+  "holding": "each month's size is the average of the last h monthly signals (overlapping h-month holdings)",
+  "costs_bp_per_leg": "as config_crosses.json, charged on changes in position",
+  "sample": "out of sample from 2002-01 to the last complete month",
+  "tests": {
+    "primary": "timing leg = (rule position - static position) x next-month cross return, net of the extra costs; one-sided Newey-West t (lags h+1) on its mean; adds value if t > 1.65",
+    "per_pick_report": "annual return, vol, Sharpe, max drawdown for static, tilt, extremes and the earlier long/short sign trade",
+    "portfolio": "the three predictive picks at equal risk (trailing 36-month vol, known at t), scaled to 5% vol: Sharpe of tilt and of extremes vs static; timing-leg portfolio t-stat"
+  }
+}

@@ -9,6 +9,11 @@ At the last completed month end d it logs, using only data as published today:
                       2015-2024): signals, target, trade, holdings for month d+1, tracking error, reasons
     taa_v2_us_2asset  volatility + trend TAA v2 (vol_trend_v2.py, config_v2.json), added 4 Dec 2026, applied to the same
                       US equity / 10y Treasury / cash portfolio (60/40); holdings simulated from 1973 with the same data
+    fx_g10            currency carry + momentum sleeve (taa_inputs/fx.py, config_fx.json), added 8 Dec 2026 after it passed
+                      its one-shot test; weights per currency for month d+1 at the tested size (each sleeve 5% vol).
+                      Live data rule: FRED H.10 spot must have a value in the last 7 days of month d; OECD rates are
+                      published with a lag, so the latest rate is carried forward up to 2 months (live only).
+                      `--fx-only` logs and scores just this entry; it uses no API key (fredgraph CSV downloads).
 Then it scores every earlier logged entry whose outcome is now known:
     taa_*             month d+1 return of the logged holdings (net of cost) vs the SAA (60/40, rebalanced monthly)
     regime_ensemble   log loss of the logged probability on the phase, once the real-time key has settled that month
@@ -130,6 +135,47 @@ def regime(d, store):
             **{f"persistence_h{h}": pers[h][0].round(6).tolist() for h in H}}
 
 
+def fx_live(d):
+    """Weights of the FX sleeve decided at month end d, from data as published today."""
+    import taa_fx_backtest as tfx
+    from taa_inputs import fx
+    cfg = fx.load_config()
+    tfx.download(cfg, force=True)
+    S, R, r_us = fx.load(cfg)
+    last_obs = {c: fx._series(d_["spot"]).index.max() for c, d_ in cfg["currencies"].items()}
+    assert max(last_obs.values()) >= d - pd.Timedelta(days=7), f"spot data for {d.date()} not yet published"
+    idx = S.index.union(pd.DatetimeIndex([d]))
+    R, r_us = R.reindex(idx).ffill(limit=2), r_us.reindex(idx).ffill(limit=2)
+    S = S.reindex(idx)
+    x = fx.excess_returns(S, R, r_us)
+    carry, mom = fx.signals(x, R, r_us, cfg["momentum_months"])
+    w, inv = fx.weights_at(x, carry, mom, cfg, d)
+    assert w is not None, "fewer than min_currencies investable"
+    return {"currencies": list(x.columns), "weights": w.round(6).tolist(), "investable": inv,
+            "carry": carry.loc[d].round(6).tolist(), "mom12": mom.loc[d].round(6).tolist(),
+            "gross_leverage": float(np.abs(w).sum()), "net_usd": float(w.sum()),
+            "rate_month_used": str(R.loc[:d].dropna(how="all").index.max().date())}, (S, R, r_us)
+
+
+def fx_score(log_dir, today, data):
+    from taa_inputs import fx
+    S, R, r_us = data
+    x = fx.excess_returns(S, R, r_us)
+    done = {(r["decision_date"], r["model"], r["item"]) for r in read(log_dir / SCORES)}
+    cost = fx.load_config()["costs_bp_per_unit_traded"]["value"] / 1e4
+    rows = [r for r in read(log_dir / DECISIONS) if r["model"] == "fx_g10"]
+    prev = None
+    for r in rows:
+        d = pd.Timestamp(r["decision_date"]); p = json.loads(r["payload"]); nxt = d + pd.offsets.MonthEnd(1)
+        w = pd.Series(p["weights"], index=p["currencies"])
+        if (r["decision_date"], "fx_g10", "next_month") not in done and nxt in x.index and x.loc[nxt, w.index].notna().all():
+            tc = cost * float(np.abs(w - (prev if prev is not None else 0 * w)).sum())
+            append(log_dir / SCORES, {"scored_at": str(today.date()), "decision_date": r["decision_date"], "model": "fx_g10",
+                                      "item": "next_month", "value": json.dumps({"month": str(nxt.date()),
+                                      "ret": float(w @ x.loc[nxt, w.index]) - tc, "cost": tc})})
+        prev = w
+
+
 def read(path):
     return list(csv.DictReader(path.open())) if path.exists() else []
 
@@ -176,6 +222,18 @@ def main():
     log_dir = Path(sys.argv[sys.argv.index("--log-dir") + 1]) if "--log-dir" in sys.argv else Path("/mnt/project-files/live_tracking")
     log_dir.mkdir(parents=True, exist_ok=True)
     today = pd.Timestamp.today().normalize(); d = decision_date(today)
+    version = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                             cwd=Path(__file__).resolve().parents[1]).stdout.strip()
+    logged = {(r["decision_date"], r["model"]) for r in read(log_dir / DECISIONS)}
+    fxp, fxdata = fx_live(d)
+    if (str(d.date()), "fx_g10") not in logged:
+        append(log_dir / DECISIONS, {"logged_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"),
+                                     "decision_date": str(d.date()), "model": "fx_g10", "code_version": version,
+                                     "payload": json.dumps(fxp, default=float)})
+        print("logged:", d.date(), "fx_g10", json.dumps(fxp, default=float)[:400])
+    fx_score(log_dir, today, fxdata)
+    if "--fx-only" in sys.argv:
+        return
     refresh_market()
     mt.french = french_spliced                      # used by mt.returns() and the fall-model features
     store = PointInTimeStore(max_age_days=1)

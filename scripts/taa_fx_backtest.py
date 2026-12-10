@@ -41,10 +41,10 @@ def series_ids(cfg):
     return sorted(ids)
 
 
-def download(cfg):
+def download(cfg, force=False):
     for sid in series_ids(cfg):
         p = fx.M / f"{sid}.csv"
-        if p.exists():
+        if p.exists() and not force:
             continue
         try:
             raw = urllib.request.urlopen(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}", timeout=60).read().decode()

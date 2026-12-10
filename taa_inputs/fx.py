@@ -119,33 +119,43 @@ def scale(w, Sigma, cfg):
     return w * (cfg["max_gross_leverage"] / g) if g > cfg["max_gross_leverage"] else w
 
 
+def weights_at(x, carry, mom, cfg, t, nxt=None, sleeves=("carry", "momentum")):
+    """Weights decided at month end t (None if fewer than min_currencies are investable). nxt: the month the return is
+    earned; when given, a currency also needs its return there (backtest). Live use passes nxt=None."""
+    sw = cfg["sleeve_weights"]
+    hist = x.loc[:t].tail(cfg["risk_model"]["window_months"]).notna().sum()
+    inv = [c for c in x.columns if np.isfinite(carry.at[t, c]) and np.isfinite(mom.at[t, c])
+           and (nxt is None or np.isfinite(x.at[nxt, c])) and hist[c] >= cfg["risk_model"]["min_months"]]
+    if len(inv) < cfg["min_currencies"]:
+        return None, inv
+    Sigma = cov(x.loc[:t, inv], cfg)
+    if Sigma is None:
+        return None, inv
+    w = pd.Series(0.0, index=x.columns)
+    tot = sum(sw[s] for s in sleeves)
+    if "carry" in sleeves:
+        w[inv] += sw["carry"] / tot * scale(carry_weights(carry.loc[t, inv]).to_numpy(), Sigma, cfg)
+    if "momentum" in sleeves:
+        w[inv] += sw["momentum"] / tot * scale(momentum_weights(mom.loc[t, inv]).to_numpy(), Sigma, cfg)
+    return w, inv
+
+
 def backtest(x, carry, mom, cfg, sleeves=("carry", "momentum")):
     """Monthly net returns of the strategy, indexed by the month the return is earned."""
     last = pd.Timestamp(cfg["window"]["last"])
     cost = cfg["costs_bp_per_unit_traded"]["value"] / 1e4
-    sw = cfg["sleeve_weights"]
     prev = pd.Series(0.0, index=x.columns)
     rows, started = [], False
     for i, t in enumerate(x.index[:-1]):
         if t > last:
             break
         nxt = x.index[i + 1]
-        hist = x.loc[:t].tail(cfg["risk_model"]["window_months"]).notna().sum()
-        inv = [c for c in x.columns if np.isfinite(carry.at[t, c]) and np.isfinite(mom.at[t, c]) and np.isfinite(x.at[nxt, c])
-               and hist[c] >= cfg["risk_model"]["min_months"]]
-        if len(inv) < cfg["min_currencies"]:
-            if started:
+        w, inv = weights_at(x, carry, mom, cfg, t, nxt, sleeves)
+        if w is None:
+            if started and len(inv) < cfg["min_currencies"]:
                 prev[:] = 0.0
             continue
-        Sigma = cov(x.loc[:t, inv], cfg)
-        if Sigma is None:
-            continue
         started = True
-        w = pd.Series(0.0, index=x.columns)
-        if "carry" in sleeves:
-            w[inv] += sw["carry"] / sum(sw[s] for s in sleeves) * scale(carry_weights(carry.loc[t, inv]).to_numpy(), Sigma, cfg)
-        if "momentum" in sleeves:
-            w[inv] += sw["momentum"] / sum(sw[s] for s in sleeves) * scale(momentum_weights(mom.loc[t, inv]).to_numpy(), Sigma, cfg)
         tc = cost * float(np.abs(w - prev).sum())
         r = float(w[inv] @ x.loc[nxt, inv]) - tc
         rows.append({"date": nxt, "ret": r, "cost": tc, "gross_leverage": float(np.abs(w).sum()),

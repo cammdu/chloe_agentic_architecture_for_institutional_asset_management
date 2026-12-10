@@ -55,3 +55,22 @@ Result (Jan 1984 to Dec 2025): combined net 1.9%/yr, vol 4.1%, Sharpe 0.46, NW t
 sleeve: return 5.98% vs SAA 5.77%/yr, Sharpe 0.66 vs 0.55, max drawdown −27.9% vs −35.8%. Meets C1 (drawdown), C2 (cost)
 and C4 (risk); misses C3: worst calm 5-year window gives up 2.0%/yr against a 1.5% limit (early-1990s whipsaw, from the trend
 part). Results in the project results folder.
+
+## Robustness report (8 Dec 2026): robust
+`scripts/taa_robustness.py`. Every nearby setting (trend lookback 9-15 months, downtrend keep 0.33-0.67, 2x costs, FX
+momentum 9/15, FX leave-one-out, FX size 0.375-0.625x) still meets the drawdown and cost criteria; the FX sleeve stays
+positive in every variant (1.4-2.1%/yr). Combo lost less than the SAA in all five >15% drawdowns since 1984. Bootstrap:
+drawdown cut >= 5pp in 85% of resamples. Live: the FX sleeve is logged monthly as fx_g10 from the Nov 2026 decision
+(GBP out until a UK rate source replaces the OECD series, which stops in Jan 2026).
+
+## Step 4 idea 1: fast + slow trend blend on 12 fresh markets (scored once, 8 Dec 2026)
+`taa_trend_blend_test.json`, `_months.csv`; pre-registered in 7c1cdb4. Austria, Australia, Belgium, Denmark, Finland, Ireland, Netherlands, New Zealand, Norway, Spain, Sweden, Switzerland; Feb 1980 to Dec 2025.
+- **R1 replication of the locked 12-month overlay: passes.** Max drawdown −31.2% vs SAA −41.7% (10.5pp cut); return gap −0.74%/yr (limit −0.75); Sharpe 0.58 vs 0.55.
+- **R2 blend: fails.** Drawdown only 0.1pp better than base, return 0.32%/yr lower, turnover 0.81 vs 0.61. It did not help in 2020 Q1 (−14.3% vs −14.5%) and hurt in 2000–02.
+- Warning: worst calm 5-year window for the base overlay here is −2.7%/yr vs SAA, above the 2.0%/yr IPS limit set earlier today.
+
+## Step 4 idea 2: daily volatility scaling on the trend overlay (scored once, 8 Dec 2026)
+`taa_daily_vol_test.json`, `_months.csv`; pre-registered in e4b3951. Four French daily regions (Europe, Japan, Asia Pacific ex Japan, North America), equity only, Sep 1995 to Oct 2026. **Fails** the adoption rule.
+- Trend + daily vol vs trend alone: max drawdown −30.9% vs −35.8% (4.9pp better), but return 4.48% vs 5.63%/yr (−1.16%/yr; limit −0.25). Sharpe 0.47 vs 0.48: it mostly holds less equity rather than timing better.
+- It did help in fast falls: 2020 Q1 −18.2% vs −22.4%, 2022 −13.3% vs −17.3%, 2008 −24.4% vs −35.8%.
+- Same picture without North America. Trend alone vs hold here: drawdown −35.8% vs −54.4%, Sharpe 0.48 vs 0.41 (a third, partly overlapping confirmation of the overlay).

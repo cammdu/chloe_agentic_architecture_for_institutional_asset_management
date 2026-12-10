@@ -1,0 +1,241 @@
+{
+ "_note": "Macro indicator vs asset-cross study (Chloe, 8 Dec 2026). Pre-registered: committed before the commodity series and the 12 industry file were loaded into the repo or any return, regression or forecast in this study was computed. Earlier contact with the data: the first and last rows of IQ12260, PFOODINDEXM and PINDUINDEXM were printed once while checking free availability; the other inputs were used in earlier TAA tests (rates, French equity files, VIX, FX). Do not edit after the first run is logged.",
+ "window": {
+  "first": "1992-01-31",
+  "last": "2026-09-30",
+  "oos_first": "2002-01-31",
+  "inner_oos_first": "1997-01-31"
+ },
+ "horizons": [
+  1,
+  3,
+  6,
+  12
+ ],
+ "variables": {
+  "infl_level": "core CPI (CPILFESL) 12-month % change, latest observation in the vintage known at the decision month-end (ALFRED cache; pseudo real-time before the first vintage, flagged)",
+  "infl_dir": "same vintage: 12-month core inflation at the latest observation minus the value 6 observations earlier (pp)",
+  "p_rec": "own real-time cycle model (direct, as scored): P(Late-cycle) + P(Recession) at h = 3 on the decision date; 1992-2014 from eval_cycle_dev_realtime.csv, 2015+ from holdout_cycle_direct.csv",
+  "dvix": "ln(VIX at month-end t) - ln(VIX at month-end t-1), VIXCLS last daily close in the month (VIX is never revised)"
+ },
+ "explanatory_regressor": {
+  "_rule": "regressor measured over the same window as the h-month cross return (months t+1..t+h); data as finally published is allowed here because this is not a forecast",
+  "infl_level": "mean of infl_level over the window",
+  "infl_dir": "change in 12-month core inflation over the window: infl_level(t+h) - infl_level(t)",
+  "p_rec": "mean of p_rec over the window",
+  "dvix": "ln VIX(t+h) - ln VIX(t)"
+ },
+ "predictive_regressor": "variable as known at month-end t; return over months t+1..t+h. For crosses with a leg priced as a monthly average (commod, metals, gold) the return window is shifted one month later (t+2..t+h+1) so the average cannot overlap the decision month",
+ "assets": {
+  "cash": {
+   "group": "cash",
+   "src": "DTB3 month-end, earned over the next month: (1 + y/12)",
+   "cost_bp": 0
+  },
+  "ust2": {
+   "group": "govt",
+   "src": "DGS2 month-end, par-bond return, 2y",
+   "cost_bp": 5
+  },
+  "ust5": {
+   "group": "govt",
+   "src": "DGS5 month-end, par-bond return, 5y",
+   "cost_bp": 5
+  },
+  "ust10": {
+   "group": "govt",
+   "src": "DGS10 month-end, par-bond return, 10y",
+   "cost_bp": 5
+  },
+  "aaa": {
+   "group": "credit_hi",
+   "src": "DAAA month-end, par-bond return, 20y",
+   "cost_bp": 5
+  },
+  "baa": {
+   "group": "credit_lo",
+   "src": "DBAA month-end, par-bond return, 20y",
+   "cost_bp": 5
+  },
+  "us_eq": {
+   "group": "equity",
+   "src": "French US Mkt-RF + RF, daily compounded to months",
+   "cost_bp": 10
+  },
+  "us_small": {
+   "group": "equity",
+   "src": "French Portfolios_Formed_on_ME, value-weighted Lo 30 (ends Dec 2024)",
+   "cost_bp": 10
+  },
+  "europe": {
+   "group": "equity",
+   "src": "French Europe Mkt-RF + RF, daily compounded",
+   "cost_bp": 10
+  },
+  "japan": {
+   "group": "equity",
+   "src": "French Japan Mkt-RF + RF, daily compounded",
+   "cost_bp": 10
+  },
+  "em": {
+   "group": "equity",
+   "src": "French Emerging Mkt-RF + RF, monthly",
+   "cost_bp": 10
+  },
+  "commod": {
+   "group": "real",
+   "src": "IMF all commodities PALLFNFINDEXM, % change (spot, monthly average)",
+   "cost_bp": 25,
+   "averaged": true
+  },
+  "oil": {
+   "group": "real",
+   "src": "WTI DCOILWTICO last daily price in the month, % change (spot)",
+   "cost_bp": 25
+  },
+  "metals": {
+   "group": "real",
+   "src": "IMF metals PMETAINDEXM, % change (spot, monthly average)",
+   "cost_bp": 25,
+   "averaged": true
+  },
+  "gold": {
+   "group": "gold",
+   "src": "US import price index, nonmonetary gold IQ12260, % change (proxy)",
+   "cost_bp": 25,
+   "averaged": true
+  },
+  "g10fx": {
+   "group": "fx",
+   "src": "equal-weight basket of investable G10 currencies held as local 3-month deposits, in USD: cash + mean(x_i) from taa_inputs/fx.py",
+   "cost_bp": 5
+  }
+ },
+ "industries": {
+  "src": "French 12_Industry_Portfolios_Daily, value-weighted, compounded to months (to Sep 2026); 66 crosses, a separate test family",
+  "cost_bp": 10,
+  "groups": {
+   "defensive": [
+    "NoDur",
+    "Utils",
+    "Hlth",
+    "Telcm"
+   ],
+   "cyclical": [
+    "Durbl",
+    "Manuf",
+    "BusEq",
+    "Shops",
+    "Chems",
+    "Money"
+   ],
+   "energy": [
+    "Enrgy"
+   ],
+   "other": [
+    "Other"
+   ],
+   "rate_sensitive": [
+    "Utils",
+    "BusEq"
+   ]
+  },
+  "_groups_note": "an industry may be in more than one group (Utils is defensive and rate-sensitive)"
+ },
+ "cross": "A minus B, A before B in the list order above; monthly total-return difference in USD; h-month return = prod(1 + r_A) - prod(1 + r_B)",
+ "mechanism_priors": {
+  "_rule": "written before any result. A cross is plausible for a variable if one leg is in the 'up' set and the other in the 'down' set; the expected sign is + when A is in 'up'. Mechanism check passes if plausible and the full-sample predictive beta has the expected sign",
+  "infl_level": {
+   "up": [
+    "real",
+    "gold",
+    "cash",
+    "energy"
+   ],
+   "down": [
+    "govt_long",
+    "credit_hi",
+    "credit_lo",
+    "rate_sensitive"
+   ],
+   "why": "higher or rising inflation hurts long nominal duration; commodities and short cash reprice with it"
+  },
+  "infl_dir": {
+   "up": [
+    "real",
+    "gold",
+    "cash",
+    "energy"
+   ],
+   "down": [
+    "govt_long",
+    "credit_hi",
+    "credit_lo",
+    "rate_sensitive"
+   ],
+   "why": "same as level"
+  },
+  "p_rec": {
+   "up": [
+    "govt",
+    "cash",
+    "gold",
+    "credit_hi",
+    "defensive"
+   ],
+   "down": [
+    "equity",
+    "credit_lo",
+    "real",
+    "cyclical",
+    "energy"
+   ],
+   "why": "flight to quality and earnings risk as recession odds rise"
+  },
+  "dvix": {
+   "up": [
+    "govt",
+    "cash",
+    "gold",
+    "credit_hi",
+    "defensive"
+   ],
+   "down": [
+    "equity",
+    "credit_lo",
+    "real",
+    "cyclical",
+    "energy"
+   ],
+   "why": "risk-off when expected volatility jumps"
+  },
+  "_govt_long": "ust5, ust10 (ust2 counts as short: in neither inflation set)"
+ },
+ "regression": {
+  "standardised_beta": "x and y both standardised over the regression sample",
+  "se": "Newey-West, lags = max(h, 1) + 1 (overlapping returns); one-sided tests are not used: two-sided p",
+  "adj_r2": true,
+  "economic": "mean annualised cross return when x is in its top third minus bottom third (predictive, full sample)",
+  "joint": "predictive regression on all four variables together, reported as partial standardised beta and t for each variable (does direction add beyond level, p_rec and dvix)"
+ },
+ "walk_forward": {
+  "fit": "expanding-window OLS from 1992; at month-end t only pairs whose return window ended by t are used; minimum 60 pairs",
+  "benchmark": "expanding historical mean of the cross's h-month return (same information)",
+  "oos_r2": "1 - SSE(model) / SSE(benchmark) over forecasts from oos_first (Campbell-Thompson)",
+  "clark_west": "MSFE-adjusted, Newey-West lags h + 1, one-sided",
+  "trading": "position w_t = mean of sign(forecast) over the last h months (overlapping tranches), applied to the cross's next monthly return; cost = |w_t - w_{t-1}| * (cost_A + cost_B); net annualised Sharpe"
+ },
+ "nested_selection": {
+  "rule": "each January Y from 2002: using only inner walk-forward forecasts from inner_oos_first whose return windows ended by Dec Y-1, score every candidate cross by the mean percentile rank of (inner OOS R2, inner net Sharpe, stability = share of 60-month rolling betas with the sign of the current expanding beta); trade the top cross in year Y with the outer forecast",
+  "candidates_main": "plausible crosses for the variable (mechanism prior)",
+  "candidates_comparison": "all crosses in the family",
+  "per": "variable x horizon x family"
+ },
+ "stability": "full-sample predictive beta re-estimated in six sub-samples: core inflation above / below 2.5%, p_rec above / below its median, 1992-2004 / 2005-2026; stability = share of sub-samples with the full-sample sign, plus the sd of the six betas",
+ "multiple_testing": {
+  "in_sample": "Benjamini-Hochberg q = 0.10 within each family x variable x horizon x regression type",
+  "oos": "stationary-bootstrap reality check (mean block 12, 2000 draws) on the max Clark-West statistic across the family, per variable x horizon",
+  "nested": "the nested selection result is itself out of sample; its OOS R2 and net Sharpe are the honest measure of whether picking the best cross works"
+ },
+ "final_choice": "top three crosses per variable: plausible crosses ranked by the mean percentile rank, averaged over the four horizons, of OOS R2, net Sharpe and stability; flags shown for BH q < 0.10, the reality check and the mechanism sign"
+}
