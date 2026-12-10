@@ -45,3 +45,6 @@ def stats(x):
 json.dump({"window": [str(idx.min().date()), str(idx.max().date()), int(len(idx))], "fx_mult": 0.5,
            "rows": {k: stats(x) for k, x in P.items()}, "worst_5y_gap_trend_fx": float(r5.min()), "worst_5y_gap_end": str(r5.idxmin().date())},
           open("data/regime_model/us_combo_check.json", "w"), indent=1)
+# aligned monthly net returns of the four portfolios (indexed by the month earned), for the bootstrap
+pd.DataFrame({"saa": P["US 60/40 alone"], "fx": P["+ currencies, no overlay"], "overlay": P["+ trend overlay, no currencies"],
+              "full": P["+ trend overlay + currencies"]}).loc[idx].to_csv("data/regime_model/us_combo_months.csv")
