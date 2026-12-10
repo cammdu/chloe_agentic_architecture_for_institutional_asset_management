@@ -9,7 +9,8 @@ Each position is held unchanged from the decision for h months (no rebalancing),
     currency sleeve weights x cumulative currency excess returns, per 100 of sleeve notional
 Uses only cached data; no API key.
 
-    python scripts/deck/example_2022.py   ->  data/regime_model/example_2022.json
+    python scripts/deck/example_2022.py              ->  data/regime_model/example_2022.json
+    python scripts/deck/example_2022.py 2023-01-31   ->  data/regime_model/example_202301.json (decision 1 Feb 2023)
 """
 import json
 import sys
@@ -20,13 +21,14 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
+_ARGS = sys.argv[1:]
 sys.argv = ["x"]
 import macro_cross_study as m  # noqa: E402
 import regime_money_test as mt  # noqa: E402
 import live_track as lt  # noqa: E402
 from taa_inputs import fx  # noqa: E402
 
-D = pd.Timestamp("2022-11-30")
+D = pd.Timestamp(_ARGS[0] if _ARGS else "2022-11-30")  # last month end of data; decision the next day
 HS = (1, 3, 6, 12)
 months = lambda h: pd.date_range(D + pd.offsets.MonthEnd(1), periods=h, freq="ME")
 cum = lambda r, h: float(np.prod(1 + r.reindex(months(h)).to_numpy()) - 1)
@@ -64,9 +66,9 @@ carry, mom = fx.signals(xr, Rr, r_us, cfg["momentum_months"])
 w, inv = fx.weights_at(xr, carry, mom, cfg, D)
 fxr = {h: float(sum(w[c] * cum(xr[c], h) for c in w.index if w[c] != 0)) for h in HS}
 
-out = dict(decision_date="2022-12-01", data_through=str(D.date()), horizons=list(HS),
+out = dict(decision_date=str((D + pd.Timedelta(days=1)).date()), data_through=str(D.date()), horizons=list(HS),
            overlay=dict(scale=v2.get("scale"), saa=v2["saa"], target=v2["target"], reasons=v2.get("reasons"),
                         gain=overlay, asset_returns=per_asset),
            signals=sig, fx=dict(weights={k: round(float(x), 3) for k, x in w.items() if x != 0}, ret=fxr))
-(ROOT / "data/regime_model/example_2022.json").write_text(json.dumps(out, indent=1, default=float))
+(ROOT / f"data/regime_model/example_{D:%Y%m}.json" if _ARGS else ROOT / "data/regime_model/example_2022.json").write_text(json.dumps(out, indent=1, default=float))
 print(json.dumps(out, indent=1, default=float))
