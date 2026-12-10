@@ -36,3 +36,12 @@ r5 = g.rolling(60).mean() * 12
 print("worst 5y gap trend+fx vs 60/40 %/yr", round(float(r5.min()) * 100, 2), r5.idxmin().date())
 g2 = (P["+ vol & trend overlay (live) + currencies"] - P["US 60/40 alone"]).loc[idx]; r52 = g2.rolling(60).mean() * 12
 print("worst 5y gap live+fx", round(float(r52.min()) * 100, 2), r52.idxmin().date())
+import json
+def stats(x):
+    x = x.loc[idx]; w = np.cumprod(1 + x); y = np.expm1(np.log1p(x).rolling(12).sum()).dropna()
+    return {"sharpe": float(x.mean() / x.std() * np.sqrt(12)), "ret": float(x.mean() * 12), "vol": float(x.std() * np.sqrt(12)),
+            "mdd": float((w / np.maximum.accumulate(w) - 1).min()), "es1": float(x[x <= x.quantile(.05)].mean()),
+            "es12": float(y[y <= y.quantile(.05)].mean())}
+json.dump({"window": [str(idx.min().date()), str(idx.max().date()), int(len(idx))], "fx_mult": 0.5,
+           "rows": {k: stats(x) for k, x in P.items()}, "worst_5y_gap_trend_fx": float(r5.min()), "worst_5y_gap_end": str(r5.idxmin().date())},
+          open("data/regime_model/us_combo_check.json", "w"), indent=1)
