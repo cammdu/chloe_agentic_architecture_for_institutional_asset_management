@@ -37,7 +37,13 @@ window.dash=(function(){
     document.querySelectorAll('[data-draw="'+n+'"]').forEach(el=>{
       if(typeof d.spec==="function"){d.spec(el);return;}
       if(!d.made.has(el))d.made.set(el,d.spec.mount?d.spec.mount(el):{});
-      d.spec.update(el,d.made.get(el));});}
+      d.spec.update(el,d.made.get(el));});
+    fit();}
+  // Scale any chart wider than its box down to fit, so nothing runs off the page.
+  function fit(){document.querySelectorAll('[data-draw] svg').forEach(s=>{
+    if(s.closest('svg')!==s||s.hasAttribute('viewBox'))return;
+    const w=+s.getAttribute('width'), h=+s.getAttribute('height'); if(!w||!h)return;
+    s.setAttribute('viewBox','0 0 '+w+' '+h); s.style.maxWidth='100%'; s.style.height='auto';});}
   function draw(n,spec){if(spec)draws[n]={spec,made:new Map()}; run(n);}
   async function load(files){
     await Promise.all(Object.entries(files).map(async([n,u])=>{
@@ -46,13 +52,19 @@ window.dash=(function(){
     }));
     Object.keys(draws).forEach(run);
   }
-  let t; window.addEventListener("resize",()=>{clearTimeout(t);t=setTimeout(()=>Object.keys(draws).forEach(run),200);});
+  // Redraw when the page width changes, including when a scrollbar appears after the charts draw.
+  let t, lastW=document.documentElement.clientWidth; const redraw=()=>{clearTimeout(t);t=setTimeout(()=>{
+    const w=document.documentElement.clientWidth; if(w===lastW)return; lastW=w; Object.keys(draws).forEach(run);},150);};
+  window.addEventListener("resize",redraw);
+  if(window.ResizeObserver)new ResizeObserver(redraw).observe(document.documentElement);
   return {data,draw,load};
 })();
 """
 
 DASH_CSS = """
 .dash-select{font:inherit;font-size:14px;padding:6px 10px}
+[data-draw]{max-width:100%}
+.hm-wrap{max-width:100%}
 .dash-skeleton{background:repeating-linear-gradient(90deg,#F3F0EB 0 40px,#FBFAF8 40px 80px)}
 """
 
