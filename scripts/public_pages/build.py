@@ -71,15 +71,15 @@ def nav(prefix):
 
 
 def build_heatmap(results, indicators, d3):
-    out = DOCS / "heatmap"; (out / "data").mkdir(parents=True, exist_ok=True)
+    out = DOCS / "heatmap"; (out / "json").mkdir(parents=True, exist_ok=True)
     files = {}
     for name, fn in DATASETS.items():
         rows = json.loads((results / fn).read_text())["rows"]
-        (out / "data" / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
-        files[name] = f"data/{name}.json"
+        (out / "json" / f"{name}.json").write_text(json.dumps(rows, separators=(",", ":")))
+        files[name] = f"json/{name}.json"
     rows = json.loads(indicators.read_text())["rows"]
-    (out / "data" / "indicators.json").write_text(json.dumps(rows, separators=(",", ":")))
-    files["indicators"] = "data/indicators.json"
+    (out / "json" / "indicators.json").write_text(json.dumps(rows, separators=(",", ":")))
+    files["indicators"] = "json/indicators.json"
     shutil.copy(d3, out / "d3.min.js")
     body = (HERE / "heatmap_body.html").read_text()
     page = f"""<!DOCTYPE html>
