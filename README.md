@@ -25,6 +25,10 @@
 [![SciPy](https://img.shields.io/badge/SciPy-Optimization-%238CAAE6.svg?style=flat&logo=scipy&logoColor=white)](https://scipy.org/)
 [![JSON Schema](https://img.shields.io/badge/JSON%20Schema-Contracts-brightgreen.svg)](https://json-schema.org/)
 
+> **Public pages (no sign-in needed)**
+> - [Macro indicators vs asset crosses: heat map](https://cammdu.github.io/chloe_agentic_architecture_for_institutional_asset_management/heatmap/): which asset pairs move with inflation, the cycle and VIX, and where each signal stands now.
+> - [Data inputs](https://cammdu.github.io/chloe_agentic_architecture_for_institutional_asset_management/data-inputs/): every data series the pipeline and its research models use, with sources and coverage.
+
 **Repository:** `https://github.com/chirindaopensource/agentic_architecture_for_institutional_asset_management`
 
 **Owner:** 2026 Craig Chirinda (Open Source Projects)
