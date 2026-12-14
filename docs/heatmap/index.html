@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Macro indicators vs asset crosses: heat map</title>
+<style>
+:root{--font-anthropic-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#000;font-family:var(--font-anthropic-sans)}
+.wrap{max-width:1400px;margin:0 auto;padding:0 28px}
+.topnav{font-size:14px;padding:10px 0;display:flex;gap:18px;flex-wrap:wrap}
+.topnav a{color:#000;font-weight:700}
+.foot{font-size:13px;color:#4A4A4A;padding:24px 0 40px;border-top:1px solid #D9D4CC;margin-top:24px;line-height:1.55}
+
+.dash-select{font:inherit;font-size:14px;padding:6px 10px}
+.dash-skeleton{background:repeating-linear-gradient(90deg,#F3F0EB 0 40px,#FBFAF8 40px 80px)}
+</style>
+<script src="d3.min.js"></script>
+<script>
+window.dash=(function(){
+  const store={}, draws={};
+  function data(n){return store[n]||{status:"loading"};}
+  function run(n){const d=draws[n]; if(!d)return;
+    document.querySelectorAll('[data-draw="'+n+'"]').forEach(el=>{
+      if(typeof d.spec==="function"){d.spec(el);return;}
+      if(!d.made.has(el))d.made.set(el,d.spec.mount?d.spec.mount(el):{});
+      d.spec.update(el,d.made.get(el));});}
+  function draw(n,spec){if(spec)draws[n]={spec,made:new Map()}; run(n);}
+  async function load(files){
+    await Promise.all(Object.entries(files).map(async([n,u])=>{
+      try{const r=await fetch(u); if(!r.ok)throw new Error(r.status); const j=await r.json(); store[n]={status:"ok",data:Array.isArray(j)?j:j.rows};}
+      catch(e){store[n]={status:"error"};}
+    }));
+    Object.keys(draws).forEach(run);
+  }
+  let t; window.addEventListener("resize",()=>{clearTimeout(t);t=setTimeout(()=>Object.keys(draws).forEach(run),200);});
+  return {data,draw,load};
+})();
+</script>
+</head><body><div class="wrap">
+<nav class="topnav"><a href="../">All pages</a><a href="../heatmap/">Heat map</a><a href="../data-inputs/">Data inputs</a></nav>
+<meta name="dash-one-writer">
+<meta name="dash-form" content="freeform">
+<style>
+.hm-page{display:flex;flex-direction:column;gap:40px;font-family:var(--font-anthropic-sans);color:#000;background:#fff;padding:0 0 32px;border-top:10px solid #F7CF46}
+.hm-page header{padding-top:28px}
+.hm-title{font-weight:800;font-size:44px;line-height:1.1;letter-spacing:-0.5px;margin:0 0 16px;color:#000}
+.hm-lead{margin:0;color:#1F1F1F;max-width:900px;line-height:1.55;font-size:17px}
+.hm-controls{display:flex;flex-wrap:wrap;gap:20px;align-items:center}
+.hm-controls label{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700;color:#000}
+.hm-controls .dash-select{background-color:#fff;border:2px solid #000;border-radius:0;font-weight:600;color:#000}
+.hm-card{background:#fff}
+.hm-legend{display:flex;flex-wrap:wrap;gap:22px;align-items:center;font-size:14px;color:#1F1F1F;margin-bottom:18px}
+.hm-legend-bar{min-height:22px;display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.hm-sw{display:inline-flex;align-items:center;gap:8px}
+.hm-sw i{display:inline-block;width:16px;height:16px;border-radius:50%}
+.hm-wrap{position:relative;min-height:400px;overflow-x:auto}
+.hm-wrap svg text{font-size:12px;fill:#000;font-family:var(--font-anthropic-sans)}
+.hm-wrap svg text.hm-row{font-weight:700}
+.hm-wrap svg text.hm-head{font-size:15px;font-weight:800}
+.hm-wrap svg text.hm-hz{font-size:13px;font-weight:600;fill:#1F1F1F}
+.hm-wrap svg text.hm-val{font-size:11px;font-weight:700;pointer-events:none}
+.hm-tip{position:absolute;pointer-events:none;background:#fff;border:2px solid #000;border-radius:0;padding:10px 14px;font-size:13px;line-height:1.55;min-width:240px;z-index:5;color:#000}
+.hm-tip b{color:#000}
+.hm-tip .k{color:#4A4A4A}
+.hm-h2{font-size:26px;font-weight:800;margin:0 0 12px;padding-left:16px;border-left:4px solid #E8553A;line-height:1.2}
+.hm-note{font-size:15px;color:#1F1F1F;margin:0 0 16px;padding-left:20px;line-height:1.55;max-width:1000px}
+.hm-tablewrap{overflow-x:auto}
+.hm-table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.hm-table th,.hm-table td{padding:10px 12px;border-bottom:1px solid #D9D4CC;text-align:right;white-space:nowrap}
+.hm-table th:nth-child(-n+3),.hm-table td:nth-child(-n+3){text-align:left}
+.hm-table th{color:#000;font-weight:800;border-bottom:3px solid #000}
+.hm-table td:nth-child(2){font-weight:700}
+#best .hm-table tbody tr:first-child td{background:#FDF3CF}
+.hm-page details summary{font-weight:800;cursor:pointer}
+.hm-guide{padding-left:20px}
+.hm-guide .hm-h2{margin-left:-20px}
+.hm-guide-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;max-width:1200px;margin:8px 0 8px}
+.hm-guide-box{border-top:10px solid #000;padding-top:14px}
+.hm-guide-box h3{font-size:20px;font-weight:800;margin:0 0 8px}
+.hm-guide-q{font-size:15px;line-height:1.55;margin:0 0 10px;font-style:italic;color:#1F1F1F}
+.hm-guide ul{margin:0 0 10px;padding-left:20px;font-size:15px;line-height:1.55;color:#1F1F1F}
+.hm-guide li{margin-bottom:6px}
+.hm-guide-use{font-size:15px;margin:0;padding:8px 12px;background:#F3F0EB}
+.hm-guide-h3{font-size:20px;font-weight:800;margin:24px 0 8px}
+.hm-guide-cases>div{font-size:15px;line-height:1.55;padding:12px 14px;border-left:4px solid #E8553A;background:#FBFAF8}
+.hm-guide-tips{max-width:1000px}
+.hm-now{position:relative;display:flex;flex-direction:column;gap:22px;padding-left:20px}
+.hm-now-card{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;border-top:2px solid #000;padding-top:14px}
+.hm-now-text{width:280px;flex:none}
+.hm-now-text h3{font-size:18px;font-weight:800;margin:0 0 4px}
+.hm-now-big{font-size:40px;font-weight:900;line-height:1.05;margin:0}
+.hm-now-sub{font-size:13px;color:#4A4A4A;margin:4px 0 0}
+.hm-now-pos{font-size:15px;margin:8px 0 0}
+.hm-now-pos b{background:#F7CF46;padding:1px 6px}
+.hm-now-chg{font-size:13px;color:#1F1F1F;margin:6px 0 0;white-space:pre-wrap}
+.hm-now svg text{font-family:var(--font-anthropic-sans)}
+</style>
+
+<div class="hm-page">
+  <header>
+    <h1 class="hm-title" id="title">Which asset crosses move with which macro signals</h1>
+    <p class="hm-lead">Every A minus B cross of 16 assets (120) and of 12 US industries (66), against four macro signals at 1, 3, 6 and 12 months, January 1992 to September 2026. Green means A beats B when the signal is high; orange means the reverse. A black corner marks a cell that survives the multiple-testing correction. Out-of-sample results are from 2002 on, scored once.</p>
+  </header>
+
+  <section class="hm-card hm-guide" id="how-to-read">
+    <h2 class="hm-h2">How to read the two heat maps</h2>
+    <p class="hm-note">Both maps look at the same thing: how a pair of assets (A minus B) behaves after a macro signal moves. They ask different questions, so read them together.</p>
+    <div class="hm-guide-grid">
+      <div class="hm-guide-box" style="border-top-color:#F7CF46">
+        <h3>Map 1 · Which crosses move with which signals</h3>
+        <p class="hm-guide-q">The question: does this signal, as known today, forecast this pair's return, and does that hold up on data the model had not seen?</p>
+        <ul>
+          <li><b>One cell</b> = one pair, one signal, one horizon (1, 3, 6 or 12 months ahead).</li>
+          <li><b>Colour</b> = the measure you pick. Green: when the signal is high, A beats B by more. Orange: the reverse.</li>
+          <li><b>Black corner</b> = the result survives the correction for testing many pairs at once.</li>
+          <li><b>The proof standard</b> is the out-of-sample view: forecasts from 2002 on, scored against simply using the pair's past average.</li>
+        </ul>
+        <p class="hm-guide-use">Use it to decide <b>whether</b> a link is real and usable.</p>
+      </div>
+      <div class="hm-guide-box" style="border-top-color:#EF9FB4">
+        <h3>Map 2 · Returns by signal quintile</h3>
+        <p class="hm-guide-q">The question: when the signal is low, middling or high, how does the pair actually do, compared with how it usually does?</p>
+        <ul>
+          <li><b>One row</b> = one pair, for the signal and horizon you choose. Months are sorted into five equal groups by the signal, Q1 lowest to Q5 highest.</li>
+          <li><b>One cell</b> = the pair's return in that group <b>minus its usual return</b>. It is measured against the pair's own average, not against zero, so a trade that usually wins (equities over cash) only turns green where it wins by more than usual.</li>
+          <li><b>Q5 − Q1</b> = the gap between the highest and lowest groups. A black corner means it is statistically clear.</li>
+        </ul>
+        <p class="hm-guide-use">Use it to see <b>where</b> in the signal's range the money is, and how to size a position.</p>
+      </div>
+    </div>
+    <h3 class="hm-guide-h3">Why they complement each other</h3>
+    <p class="hm-note">Map 1 is the test. It boils each link down to one number and asks whether it is real. Map 2 is the picture. It shows the shape behind that number, which a single slope can hide.</p>
+    <div class="hm-guide-grid hm-guide-cases">
+      <div><b>Both strong, smooth gradient Q1 → Q5.</b> The signal works across its whole range: lean into the trade more or less as it moves. Example: inflation direction and equities vs cash.</div>
+      <div><b>Map 1 strong, Map 2 colour only at the ends.</b> The effect sits in extreme readings: act on big moves, ignore the middle. Example: change in VIX and AAA vs Baa.</div>
+      <div><b>Map 2 striking, Map 1 weak.</b> A pattern in the history with no forecasting power out of sample, often one episode. Don't trade it. Example: core inflation level and cash vs Baa, driven by 2021–24.</div>
+    </div>
+    <h3 class="hm-guide-h3">Reading tips</h3>
+    <ul class="hm-guide-tips">
+      <li>Every pair is A minus B. Green always means A did better than B (Map 1) or better than usual (Map 2).</li>
+      <li>Returns in Map 2 are over the chosen horizon, not per year.</li>
+      <li>Map 2's colour scale resets for each view, so compare the printed numbers, not shades, across views.</li>
+      <li>Robustness check in Map 2: switch to <b>Median</b> (if the pattern fades, a few extreme months drive it) and to <b>quintiles from data known at the time</b> (if it fades, it relied on hindsight).</li>
+      <li>Map 2 is descriptive. Among 120 pairs some rows look striking by chance, so confirm in Map 1 before acting on one.</li>
+    </ul>
+  </section>
+
+  <div class="hm-controls" id="controls">
+    <label>Crosses
+      <select class="dash-select" id="hm-family" aria-label="Crosses">
+        <option value="assets">16 assets (120 crosses)</option>
+        <option value="industries">12 US industries (66 crosses)</option>
+      </select>
+    </label>
+    <label>Measure
+      <select class="dash-select" id="hm-metric" aria-label="Measure">
+        <option value="pr_beta">Predictive beta (signal now, return later)</option>
+        <option value="oos_r2">Out-of-sample R² (2002 on)</option>
+        <option value="net_sharpe">Net Sharpe of the signal trade (2002 on)</option>
+        <option value="ex_beta">Explanatory beta (same window)</option>
+        <option value="ex_adjr2">Explanatory adjusted R² (same window)</option>
+      </select>
+    </label>
+    <label>Order
+      <select class="dash-select" id="hm-sort" aria-label="Order">
+        <option value="strong">Strongest rows first</option>
+        <option value="alpha">As tested (A to Z)</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="hm-plaus"> Fade cells with no economic rationale</label>
+  </div>
+
+  <section class="hm-card" id="heatmap">
+    <div class="hm-legend" id="legend">
+      <div class="hm-legend-bar" data-draw="legend" data-source="matrix"></div>
+      <span class="hm-sw"><i style="width:0;height:0;border-radius:0;border-top:12px solid #000;border-left:12px solid transparent"></i><span data-draw="sigkey">—</span></span>
+    </div>
+    <div class="hm-wrap dash-skeleton" data-draw="heat" data-source="matrix"></div>
+  </section>
+
+  <section class="hm-card" id="strongest">
+    <h2 class="hm-h2">Strongest cells in this view</h2>
+    <p class="hm-note">The 15 largest values of the chosen measure, with the evidence behind each. q is the Benjamini-Hochberg value within each signal and horizon; CW p is the one-sided Clark-West test of beating the historical mean out of sample.</p>
+    <div class="hm-tablewrap">
+      <table class="hm-table" data-source="matrix" data-row-key="family,var,cross,h">
+        <thead><tr>
+          <th>Signal</th><th data-field="cross">Cross (A − B)</th><th data-field="h">Months</th>
+          <th data-field="pr_beta">Pred. beta</th><th data-field="pr_q">q</th><th data-field="oos_r2">OOS R²</th><th data-field="cw_p">CW p</th><th data-field="net_sharpe">Net Sharpe</th><th data-field="ex_adjr2">Expl. R²</th><th data-field="stab_share">Stable</th>
+        </tr></thead>
+        <tbody data-draw="top"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="hm-card" id="best">
+    <h2 class="hm-h2">Best asset cross for each signal</h2>
+    <p class="hm-note">One cross per signal, among the 16 assets, chosen after seeing the results: the strongest out-of-sample evidence with an economic reason behind it. Core inflation has no cross that predicts, so its pick is the best same-window tracker. The reality check asks how often the best of all 120 crosses would look this good by luck.</p>
+    <div class="hm-tablewrap">
+      <table class="hm-table" data-source="matrix" data-row-key="family,var,cross,h">
+        <thead><tr>
+          <th>Signal</th><th data-field="cross">Cross (A − B)</th><th data-field="h">Months</th><th>Use</th>
+          <th data-field="pr_beta">Pred. beta</th><th data-field="oos_r2">OOS R²</th><th data-field="cw_p">CW p</th><th data-field="reality_check_p">Reality check p</th><th data-field="net_sharpe">Net Sharpe</th><th data-field="ex_adjr2">Expl. R²</th><th>Why it makes sense</th>
+        </tr></thead>
+        <tbody data-draw="best"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="hm-card" id="quint">
+    <h2 class="hm-h2">Returns by signal quintile</h2>
+    <p class="hm-note">Each row is a cross; each column is a fifth of months ranked by the signal, from lowest (Q1) to highest (Q5). A cell is the cross's return over the next h months in that fifth, minus its usual return across all months, so a trade that always wins does not look good just for winning. Green: A beats B by more than usual. A black corner on the last column marks a Q5 − Q1 gap with |t| &gt; 2 (Newey-West).</p>
+    <div class="hm-controls" style="margin:0 0 18px 20px">
+      <label>Signal
+        <select class="dash-select" id="q-var" aria-label="Signal">
+          <option value="infl_dir">Inflation direction</option>
+          <option value="p_rec">Late cycle or recession probability</option>
+          <option value="dvix">Change in VIX</option>
+          <option value="infl_level">Core inflation</option>
+        </select>
+      </label>
+      <label>Months ahead
+        <select class="dash-select" id="q-h" aria-label="Months ahead">
+          <option value="1">1</option><option value="3">3</option><option value="6" selected>6</option><option value="12">12</option>
+        </select>
+      </label>
+      <label>Crosses
+        <select class="dash-select" id="q-family" aria-label="Crosses">
+          <option value="assets">16 assets</option>
+          <option value="industries">12 US industries</option>
+        </select>
+      </label>
+      <label>Measure
+        <select class="dash-select" id="q-stat" aria-label="Measure">
+          <option value="mean">Mean vs usual mean</option>
+          <option value="med">Median vs usual median</option>
+        </select>
+      </label>
+      <label>Sample
+        <select class="dash-select" id="q-sample" aria-label="Sample">
+          <option value="full">1992–2026, quintiles from the whole sample</option>
+          <option value="rt">2002–2026, quintiles from data known at the time</option>
+        </select>
+      </label>
+      <label>Rows
+        <select class="dash-select" id="q-rows" aria-label="Rows">
+          <option value="25">25 strongest</option>
+          <option value="all">All crosses</option>
+        </select>
+      </label>
+    </div>
+    <div class="hm-legend" style="padding-left:20px"><div class="hm-legend-bar" data-draw="qlegend" data-source="quintiles"></div></div>
+    <div class="hm-wrap dash-skeleton" data-draw="qheat" data-source="quintiles"></div>
+    <div class="hm-qfoot" id="quint-footnote">
+      <p class="hm-note" data-draw="qdef"></p>
+      <div class="hm-tablewrap" style="padding-left:20px;max-width:900px">
+        <table class="hm-table" data-source="qcuts" data-row-key="var,q">
+          <thead><tr><th>Group</th><th>What it means</th><th data-field="lo">From</th><th data-field="hi">To</th><th data-field="months">Months</th></tr></thead>
+          <tbody data-draw="qcuts"></tbody>
+        </table>
+      </div>
+      <h3 class="hm-guide-h3" style="padding-left:20px" id="quint-episodes">How many separate episodes sit in each group</h3>
+      <p class="hm-note">An episode is a run of consecutive months in the same group: twelve months in a row in Q5 are twelve observations but one episode. If most of a group's months come from one episode, its average reflects that one period rather than a relationship that repeats. Rows where one episode is more than half the group are flagged. Follows the Signal and Sample choices above.</p>
+      <div class="hm-tablewrap" style="padding-left:20px;max-width:1000px">
+        <table class="hm-table" data-source="qepisodes" data-row-key="var,sample,q">
+          <thead><tr><th>Group</th><th data-field="obs">Months</th><th data-field="episodes">Episodes</th><th data-field="avg_len">Avg. length</th><th data-field="largest">Largest episode</th><th data-field="largest_share">Its share</th><th>When</th></tr></thead>
+          <tbody data-draw="qeps"></tbody>
+        </table>
+      </div>
+      <p class="hm-note" style="margin-top:10px">Groups are relative to the signal's own history, 1992–2026: Q5 means unusually high for that signal, not a fixed level. With "quintiles from data known at the time", the cut-offs are worked out each month from past readings only, so they shift over time and the groups are not exactly equal in size.</p>
+    </div>
+  </section>
+
+  <details id="notes">
+    <summary>How to read the measures</summary>
+    <p class="hm-note">Predictive beta: standardised slope of the h-month cross return that starts next month on the signal as known today (core CPI as first published, our own real-time late cycle or recession probability). Explanatory beta and R²: the same return against the signal measured over the same window. Out-of-sample R²: expanding-window forecasts from 2002 against the cross's own historical mean; above zero beats it. Net Sharpe: long or short the cross on the forecast's sign, net of 5–25bp a leg. Stable: share of six sub-samples (high and low inflation, high and low late cycle or recession probability, 1992–2004 and 2005–2026) where the beta keeps its sign. Rationale: whether the pair spans the groups an economic argument expects the signal to separate, set before the test (for example real assets vs long bonds for inflation). Commodity indices are monthly-average spot prices, so their windows start a month later.</p>
+  </details>
+
+  <section class="hm-card" id="now">
+    <h2 class="hm-h2">Where each signal stands now</h2>
+    <p class="hm-note">The latest reading of each signal against its own history since January 1992. The bars show how often each value occurred; the shaded bands are the five quintile groups used above, with the current group in yellow. The black line is now, the hollow circle a year ago, and the small chart on the right the last 12 months.</p>
+    <div class="hm-now" data-draw="now" data-source="indicators"></div>
+    <h3 class="hm-guide-h3" style="padding-left:20px" id="exposure">What this means for the trades</h3>
+    <p class="hm-note">Each traded pair is held in its usual winning direction. Target exposure is the size the pre-registered tilt rule sets with data through November 2026: 1× is the normal position, 0× none, 2× double. It averages the last h monthly signals, because each position is held for h months.</p>
+    <div class="hm-tablewrap" style="padding-left:20px;max-width:1150px">
+      <table class="hm-table hm-exp" data-source="exposure" data-row-key="var">
+        <thead><tr><th>Signal</th><th>Trade (usual direction)</th><th data-field="h">Months</th><th data-field="quintile">Group now</th><th data-field="usual">Usual gain</th><th data-field="in_group">Gain in this group</th><th data-field="tilt_target">Current target exposure</th><th data-field="extremes_target">Extremes-only rule</th></tr></thead>
+        <tbody data-draw="exposure"></tbody>
+      </table>
+    </div>
+    <p class="hm-note" style="margin-top:6px">Latest complete month: November 2026. Inflation uses core CPI as first published (October's figure, the latest known at the end of November). Late cycle or recession probability is our real-time cycle model's latest reading. A reading's quintile here uses the whole history; the trades refit with data known at the time.</p>
+  </section>
+</div>
+
+<script>
+window.HM = {
+  vars: [["infl_level","Core inflation"],["infl_dir","Inflation direction"],["p_rec","Late cycle or recession probability"],["dvix","Change in VIX"]],
+  hs: [1,3,6,12],
+  names: {cash:"Cash",ust2:"UST 2y",ust5:"UST 5y",ust10:"UST 10y",aaa:"AAA corp",baa:"Baa corp",us_eq:"US equities",us_small:"US small caps",europe:"Europe eq",japan:"Japan eq",em:"EM equities",commod:"Commodities",oil:"Oil",metals:"Metals",gold:"Gold",g10fx:"G10 FX",
+    NoDur:"Staples",Durbl:"Durables",Manuf:"Manufacturing",Enrgy:"Energy",Chems:"Chemicals",BusEq:"Tech hardware",Telcm:"Telecom",Utils:"Utilities",Shops:"Retail",Hlth:"Health",Money:"Finance",Other:"Other"},
+  metrics: {
+    pr_beta:{label:"Predictive beta",dom:0.35,fmt:"+.2f",sig:r=>r.pr_q!=null&&r.pr_q<0.10,sigtext:"BH q < 0.10"},
+    oos_r2:{label:"Out-of-sample R²",dom:0.08,fmt:"+.1%",sig:r=>r.cw_p!=null&&r.cw_p<0.05,sigtext:"Clark-West p < 0.05"},
+    net_sharpe:{label:"Net Sharpe",dom:0.8,fmt:"+.2f",sig:r=>r.cw_p!=null&&r.cw_p<0.05,sigtext:"Clark-West p < 0.05"},
+    ex_beta:{label:"Explanatory beta",dom:0.6,fmt:"+.2f",sig:r=>r.ex_q!=null&&r.ex_q<0.10,sigtext:"BH q < 0.10"},
+    ex_adjr2:{label:"Explanatory adjusted R²",dom:0.4,fmt:".1%",sig:r=>r.ex_q!=null&&r.ex_q<0.10,sigtext:"BH q < 0.10"}
+  },
+  state: {family:"assets", metric:"pr_beta", sort:"strong", plaus:false},
+  label(c){const [a,b]=c.split("-");return (HM.names[a]||a)+" − "+(HM.names[b]||b);},
+  pal:{sp:"#3E8A5E",mp:"#A8D0B4",z:"#EEEAE4",mn:"#EF9FB4",sn:"#E8553A"},
+  cls(v){const m=HM.metrics[HM.state.metric],d=m.dom;if(v==null)return null;if(v>=0.5*d)return"sp";if(v>=0.15*d)return"mp";if(v>-0.15*d)return"z";if(v>-0.5*d)return"mn";return"sn";},
+  ink(c){return c==="sp"||c==="sn"?"#fff":"#000";},
+  rows(){const d=dash.data("matrix");if(d.status!=="ok")return null;return d.data.filter(r=>r.family===HM.state.family);}
+};
+document.querySelectorAll("#hm-family,#hm-metric,#hm-sort,#hm-plaus").forEach(el=>{
+  el.addEventListener("change",()=>{
+    const q=id=>document.getElementById(id);
+    if(q("hm-family"))HM.state.family=q("hm-family").value;
+    if(q("hm-metric"))HM.state.metric=q("hm-metric").value;
+    if(q("hm-sort"))HM.state.sort=q("hm-sort").value;
+    if(q("hm-plaus"))HM.state.plaus=q("hm-plaus").checked;
+    ["heat","legend","sigkey","top"].forEach(n=>dash.draw(n));
+  });
+});
+</script>
+
+<script>
+dash.draw("sigkey",(el)=>{el.textContent=HM.metrics[HM.state.metric].sigtext;});
+
+dash.draw("legend",(el)=>{
+  const m=HM.metrics[HM.state.metric], d=m.dom, f=v=>d3.format(m.fmt)(v);
+  el.replaceChildren();
+  [["sp","≥ "+f(0.5*d)],["mp",f(0.15*d)+" to "+f(0.5*d)],["z","about zero"],["mn",f(-0.5*d)+" to "+f(-0.15*d)],["sn","≤ "+f(-0.5*d)]].forEach(([c,t])=>{
+    const s=document.createElement("span");s.className="hm-sw";const i=document.createElement("i");i.style.background=HM.pal[c];s.append(i,document.createTextNode(t));el.append(s);
+  });
+});
+
+dash.draw("heat",{
+  mount(el){const tip=document.createElement("div");tip.className="hm-tip";tip.hidden=true;return {tip};},
+  update(el,made){
+    const d=dash.data("matrix");
+    if(d.status==="loading")return;
+    el.classList.remove("dash-skeleton");
+    el.replaceChildren();
+    if(d.status!=="ok"){const p=document.createElement("p");p.className="hm-note";p.textContent=d.status==="error"?"The data file could not be loaded.":"—";el.append(p);return;}
+    const rows=HM.rows(), m=HM.metrics[HM.state.metric], st=HM.state;
+    const byCross=d3.group(rows,r=>r.cross);
+    let crosses=[...byCross.keys()];
+    if(st.sort==="strong"){
+      const signed=st.metric.endsWith("r2")||st.metric==="net_sharpe";
+      const strength=c=>d3.sum(byCross.get(c),r=>signed?(r[st.metric]??0):Math.abs(r[st.metric]??0));
+      crosses.sort((a,b)=>strength(b)-strength(a));
+    }
+    const W=el.clientWidth||900;
+    const labelW=Math.min(220,Math.max(130,W*0.2));
+    const gap=14, cw=Math.max(14,Math.floor((W-labelW-gap*3)/16)), ch=cw>=44?30:18, top=52;
+    const showVals=cw>=44;
+    const width=labelW+cw*16+gap*3, height=top+ch*crosses.length+4;
+    const svg=d3.select(el).append("svg").attr("width",width).attr("height",height).attr("role","img")
+      .attr("aria-label",m.label+" for "+crosses.length+" crosses against four macro signals at four horizons. Green: A beats B when the signal is high; orange: the reverse.");
+    const xOf=(vi,hi)=>labelW+vi*(cw*4+gap)+hi*cw;
+    HM.vars.forEach(([v,lab],vi)=>{
+      const tx=svg.append("text").attr("class","hm-head").attr("x",xOf(vi,0)).attr("y",18).text(cw*4<120?lab.split(" ")[0]:lab);
+      const tl=tx.node().getComputedTextLength?tx.node().getComputedTextLength():0, mx=cw*4+gap-10;
+      if(tl>mx) tx.style("font-size",Math.max(10,Math.floor(15*mx/tl))+"px");
+      HM.hs.forEach((h,hi)=>svg.append("text").attr("class","hm-hz").attr("x",xOf(vi,hi)+cw/2).attr("y",42).attr("text-anchor","middle").text(h+"m"));
+    });
+    const idx=new Map(rows.map(r=>[r.cross+"|"+r.var+"|"+r.h,r]));
+    crosses.forEach((c,ri)=>{
+      const y=top+ri*ch;
+      svg.append("text").attr("class","hm-row").attr("x",labelW-10).attr("y",y+ch/2+4).attr("text-anchor","end").text(HM.label(c));
+      HM.vars.forEach(([v],vi)=>HM.hs.forEach((h,hi)=>{
+        const r=idx.get(c+"|"+v+"|"+h); if(!r)return;
+        const val=r[st.metric], k=HM.cls(val), fade=st.plaus&&r.prior===0;
+        const g=svg.append("g").attr("transform","translate("+xOf(vi,hi)+","+y+")").style("opacity",fade?0.2:1);
+        g.append("rect").attr("width",cw-3).attr("height",ch-3).style("fill",k?HM.pal[k]:"#fff");
+        if(m.sig(r)&&!fade) g.append("path").attr("d","M"+(cw-3-11)+",0 L"+(cw-3)+",0 L"+(cw-3)+",11 Z").style("fill","#000");
+        if(showVals&&val!=null) g.append("text").attr("class","hm-val").attr("x",(cw-3)/2).attr("y",(ch-3)/2+4).attr("text-anchor","middle").style("fill",HM.ink(k)).text(d3.format(m.fmt)(val));
+        g.append("rect").attr("x",-1).attr("y",-1).attr("width",cw).attr("height",ch).style("fill","transparent")
+          .on("pointerenter pointermove",(ev)=>{
+            const f=(x,fm)=>x==null?"—":d3.format(fm)(x);
+            const t=made.tip; t.replaceChildren();
+            const add=(kk,vv)=>{const p=document.createElement("div");const a=document.createElement("span");a.className="k";a.textContent=kk+" ";const b=document.createElement("b");b.textContent=vv;p.append(a,b);t.append(p);};
+            const hd=document.createElement("div");const hb=document.createElement("b");hb.textContent=HM.label(c);hd.append(hb);t.append(hd);
+            const sub=document.createElement("div");sub.className="k";sub.textContent=HM.vars.find(x=>x[0]===v)[1]+", "+h+" month"+(h>1?"s":"")+(r.prior===0?" · no prior rationale":r.sign_ok?" · sign as expected":" · sign against expectation");t.append(sub);
+            add("Predictive beta",f(r.pr_beta,"+.2f")+"  (t "+f(r.pr_t,".1f")+", q "+f(r.pr_q,".2f")+")");
+            add("Explanatory beta",f(r.ex_beta,"+.2f")+"  (adj R² "+f(r.ex_adjr2,".1%")+")");
+            add("Out-of-sample R²",f(r.oos_r2,"+.1%")+"  (CW p "+f(r.cw_p,".3f")+")");
+            add("Net Sharpe",f(r.net_sharpe,"+.2f"));
+            add("Top − bottom third",f(r.econ_pa,"+.1%")+" a year");
+            add("Stable in",r.stab_share==null?"—":Math.round(r.stab_share*6)+" of 6 sub-samples");
+            add("Reality check p (signal, horizon)",f(r.reality_check_p,".3f"));
+            t.hidden=false;
+            const box=el.getBoundingClientRect(); let x=ev.clientX-box.left+el.scrollLeft+14, yy=ev.clientY-box.top+14;
+            if(x+t.offsetWidth>box.width+el.scrollLeft) x=x-t.offsetWidth-28;
+            t.style.left=Math.max(0,x)+"px"; t.style.top=yy+"px";
+          })
+          .on("pointerleave",()=>{made.tip.hidden=true;});
+      }));
+    });
+    el.append(made.tip);
+  }
+});
+
+const HM_BEST=[
+  {v:"dvix",cross:"aaa-baa",h:3,use:"Predictor",why:"A jump in expected volatility is followed by flight to quality: top-rated bonds beat Baa as credit spreads widen."},
+  {v:"infl_dir",cross:"cash-us_eq",h:6,use:"Predictor",why:"Accelerating inflation compresses equity valuations, so equities lag cash."},
+  {v:"p_rec",cross:"ust2-baa",h:12,use:"Predictor (borderline)",why:"Rising late cycle or recession probability widens credit spreads, so Treasuries beat Baa bonds."},
+  {v:"infl_level",cross:"cash-baa",h:12,use:"Tracker (same window)",why:"Higher inflation means higher yields, which hurt long bonds against cash. No cross predicts from the level."}
+];
+dash.draw("best",(tb)=>{
+  tb.replaceChildren();
+  const d=dash.data("matrix"); if(d.status!=="ok")return;
+  const f=(x,fm)=>x==null?"—":d3.format(fm)(x);
+  HM_BEST.forEach(b=>{
+    const r=d.data.find(x=>x.family==="assets"&&x.var===b.v&&x.cross===b.cross&&x.h===b.h); if(!r)return;
+    const tr=document.createElement("tr");
+    tr.dataset.key=["assets",b.v,b.cross,b.h].map(v=>encodeURIComponent(String(v))).join(",");
+    [HM.vars.find(x=>x[0]===b.v)[1],HM.label(b.cross),String(b.h),b.use,f(r.pr_beta,"+.2f"),f(r.oos_r2,"+.1%"),f(r.cw_p,".3f"),f(r.reality_check_p,".3f"),f(r.net_sharpe,"+.2f"),f(r.ex_adjr2,".1%"),b.why]
+      .forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i===10){td.style.whiteSpace="normal";td.style.textAlign="left";td.style.minWidth="260px";}if(i===3)td.style.textAlign="left";tr.append(td);});
+    tb.append(tr);
+  });
+});
+
+dash.draw("top",(tb)=>{
+  tb.replaceChildren();
+  const rows=HM.rows(); if(!rows)return;
+  const st=HM.state, m=st.metric;
+  const sel=rows.filter(r=>r[m]!=null&&(!st.plaus||r.prior!==0))
+    .sort((a,b)=>(m.endsWith("r2")||m==="net_sharpe"?b[m]-a[m]:Math.abs(b[m])-Math.abs(a[m]))).slice(0,15);
+  const f=(x,fm)=>x==null?"—":d3.format(fm)(x);
+  sel.forEach(r=>{
+    const tr=document.createElement("tr");
+    tr.dataset.key=[r.family,r.var,r.cross,r.h].map(v=>encodeURIComponent(String(v))).join(",");
+    [HM.vars.find(x=>x[0]===r.var)[1],HM.label(r.cross),String(r.h),f(r.pr_beta,"+.2f"),f(r.pr_q,".3f"),f(r.oos_r2,"+.1%"),f(r.cw_p,".3f"),f(r.net_sharpe,"+.2f"),f(r.ex_adjr2,".1%"),r.stab_share==null?"—":Math.round(r.stab_share*6)+"/6"]
+      .forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.append(td);});
+    tb.append(tr);
+  });
+});
+</script>
+
+<script>
+window.QM={state:{var:"infl_dir",h:6,family:"assets",stat:"mean",sample:"full",rows:"25"},dom:0.05,
+  key(){const s=QM.state;return (s.sample==="rt"?"rt_":"")+s.stat;},
+  spread(r){const s=QM.state;return s.sample==="rt"?[r.rt_spread,r.rt_spread_t]:[r.spread,r.spread_t];},
+  view(){const d=dash.data("quintiles");if(d.status!=="ok")return null;const s=QM.state,k=QM.key();
+    const A=x=>x==null||x===""?null:(typeof x==="string"?JSON.parse(x):x), N=x=>x==null||x===""?null:+x;
+    let rows=d.data.filter(r=>r.family===s.family&&r.var===s.var&&+r.h===+s.h&&r[k])
+      .map(r=>({...r,mean:A(r.mean),med:A(r.med),rt_mean:A(r.rt_mean),rt_med:A(r.rt_med),rt_n:A(r.rt_n),
+        all_mean:N(r.all_mean),all_med:N(r.all_med),spread:N(r.spread),spread_t:N(r.spread_t),rt_spread:N(r.rt_spread),rt_spread_t:N(r.rt_spread_t)}));
+    rows.sort((a,b)=>Math.abs(QM.spread(b)[1]??0)-Math.abs(QM.spread(a)[1]??0));
+    if(s.rows!=="all")rows=rows.slice(0,25);
+    const vals=rows.flatMap(r=>r[k]).filter(v=>v!=null).map(Math.abs).sort(d3.ascending);
+    QM.dom=Math.max(0.002,d3.quantile(vals,0.9)||0.01);return rows;},
+  cls(v){const d=QM.dom;if(v==null)return null;if(v>=0.5*d)return"sp";if(v>=0.15*d)return"mp";if(v>-0.15*d)return"z";if(v>-0.5*d)return"mn";return"sn";}
+};
+document.querySelectorAll("#q-var,#q-h,#q-family,#q-stat,#q-sample,#q-rows").forEach(el=>el.addEventListener("change",()=>{
+  const g=id=>document.getElementById(id).value;
+  Object.assign(QM.state,{var:g("q-var"),h:+g("q-h"),family:g("q-family"),stat:g("q-stat"),sample:g("q-sample"),rows:g("q-rows")});
+  ["qheat","qlegend","qdef","qcuts","qeps"].forEach(n=>dash.draw(n));
+}));
+dash.draw("qeps",(tb)=>{
+  tb.replaceChildren(); const d=dash.data("qepisodes"); if(d.status!=="ok")return;
+  const s=QM.state, pc=d3.format(".0%");
+  d.data.filter(r=>r.var===s.var&&r.sample===s.sample).forEach(r=>{
+    const tr=document.createElement("tr"); tr.dataset.key=[r.var,r.sample,r.q].map(v=>encodeURIComponent(String(v))).join(",");
+    const share=r.largest_share==null||r.largest_share===""?null:+r.largest_share, flag=share!=null&&share>0.5;
+    const when=r.largest_from?(r.largest_from===r.largest_to?r.largest_from:r.largest_from+" – "+r.largest_to):"—";
+    [r.q,String(r.obs),String(r.episodes),r.avg_len==null||r.avg_len===""?"—":d3.format(".1f")(+r.avg_len)+" mo",String(r.largest)+" mo",share==null?"—":pc(share),when+(flag?"  ⚠ mostly one episode":"")]
+      .forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(flag&&(i===5||i===6))td.style.fontWeight="800";tr.append(td);});
+    tb.append(tr);
+  });
+});
+window.QDEF={
+  infl_dir:{name:"Inflation direction",def:"how much year-on-year core CPI inflation has changed over the past 6 months, in percentage points, using the figures as first published.",unit:" pp",fmt:"+.2f",q:["Inflation slowing fastest","Slowing a little","Roughly flat","Rising a little","Inflation rising fastest"]},
+  p_rec:{name:"Late cycle or recession probability",def:"our business-cycle model's probability that the US is in recession, worked out each month from data as it was known then.",unit:"%",fmt:".0f",q:["Late cycle or recession probability lowest","Low","Middling","High","Late cycle or recession probability highest"]},
+  dvix:{name:"Change in VIX",def:"how much the VIX index of expected stock-market volatility moved over the month (log change, close to the % change for small moves).",unit:"%",fmt:"+.0f",q:["VIX fell most","Fell a little","Roughly flat","Rose a little","VIX jumped most"]},
+  infl_level:{name:"Core inflation",def:"year-on-year core CPI inflation, using the figures as first published.",unit:"%",fmt:".1f",q:["Inflation lowest","Low","Middling","High","Inflation highest"]}
+};
+dash.draw("qdef",(el)=>{const D=QDEF[QM.state.var];el.replaceChildren();const b=document.createElement("b");b.textContent="What Q1 to Q5 mean for "+D.name+". ";el.append(b,document.createTextNode("Every month is ranked by the signal and split into five equal groups, Q1 the lowest fifth of readings and Q5 the highest. The signal is "+D.def));});
+dash.draw("qcuts",(tb)=>{
+  tb.replaceChildren(); const d=dash.data("qcuts"); if(d.status!=="ok")return;
+  const D=QDEF[QM.state.var], f=v=>v==null||v===""?"—":d3.format(D.fmt)(+v)+D.unit;
+  d.data.filter(r=>r.var===QM.state.var).forEach((r,i)=>{
+    const tr=document.createElement("tr"); tr.dataset.key=[r.var,r.q].map(v=>encodeURIComponent(String(v))).join(",");
+    [r.q,D.q[+String(r.q).slice(1)-1]||"",f(r.lo),f(r.hi),String(r.months)].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.append(td);});
+    tb.append(tr);
+  });
+});
+dash.draw("qlegend",(el)=>{
+  el.replaceChildren(); if(!QM.view())return;
+  const d=QM.dom,f=v=>d3.format("+.1%")(v),pal={sp:"#3E8A5E",mp:"#A8D0B4",z:"#EEEAE4",mn:"#EF9FB4",sn:"#E8553A"};
+  [["sp","≥ "+f(0.5*d)],["mp",f(0.15*d)+" to "+f(0.5*d)],["z","about usual"],["mn",f(-0.5*d)+" to "+f(-0.15*d)],["sn","≤ "+f(-0.5*d)]].forEach(([c,t])=>{
+    const s=document.createElement("span");s.className="hm-sw";const i=document.createElement("i");i.style.background=pal[c];s.append(i,document.createTextNode(t));el.append(s);});
+  const n=document.createElement("span");n.className="hm-sw";n.textContent="Excess return over "+QM.state.h+" month"+(QM.state.h>1?"s":"")+" vs all months";el.append(n);
+});
+dash.draw("qheat",{
+  mount(el){const tip=document.createElement("div");tip.className="hm-tip";tip.hidden=true;return {tip};},
+  update(el,made){
+    const d=dash.data("quintiles"); if(d.status==="loading")return;
+    el.classList.remove("dash-skeleton"); el.replaceChildren();
+    if(d.status!=="ok"){const p=document.createElement("p");p.className="hm-note";p.textContent=d.status==="error"?"The data file could not be loaded.":"—";el.append(p);return;}
+    const rows=QM.view(), k=QM.key(), s=QM.state, pal={sp:"#3E8A5E",mp:"#A8D0B4",z:"#EEEAE4",mn:"#EF9FB4",sn:"#E8553A"};
+    const ink=c=>c==="sp"||c==="sn"?"#fff":"#000", lab=c=>{const [a,b]=c.split("-");return (HM.names[a]||a)+" − "+(HM.names[b]||b);};
+    const W=el.clientWidth||900, labelW=Math.min(240,Math.max(150,W*0.22)), gap=18, cw=Math.max(56,Math.min(110,Math.floor((W-labelW-gap)/6))), ch=30, top=52;
+    const width=labelW+cw*6+gap, height=top+ch*rows.length+4, fmt=d3.format("+.1%");
+    const svg=d3.select(el).append("svg").attr("width",width).attr("height",height).attr("role","img")
+      .attr("aria-label","Excess return by signal quintile for "+rows.length+" crosses; green means A beats B by more than usual.");
+    ["Q1 lowest","Q2","Q3","Q4","Q5 highest"].forEach((t,i)=>svg.append("text").attr("class","hm-head").attr("x",labelW+i*cw+cw/2).attr("y",34).attr("text-anchor","middle").text(t));
+    svg.append("text").attr("class","hm-head").attr("x",labelW+5*cw+gap+cw/2).attr("y",34).attr("text-anchor","middle").text("Q5 − Q1");
+    rows.forEach((r,ri)=>{
+      const y=top+ri*ch, [sp,t]=QM.spread(r);
+      svg.append("text").attr("class","hm-row").attr("x",labelW-10).attr("y",y+ch/2+4).attr("text-anchor","end").text(lab(r.cross));
+      const cells=r[k].map((v,i)=>({v,i,x:labelW+i*cw})).concat([{v:sp,i:5,x:labelW+5*cw+gap,t}]);
+      cells.forEach(c=>{
+        const cl=QM.cls(c.i===5?c.v/2:c.v), g=svg.append("g").attr("transform","translate("+c.x+","+y+")");
+        g.append("rect").attr("width",cw-3).attr("height",ch-3).style("fill",cl?pal[cl]:"#fff");
+        if(c.i===5&&Math.abs(c.t??0)>2) g.append("path").attr("d","M"+(cw-14)+",0 L"+(cw-3)+",0 L"+(cw-3)+",11 Z").style("fill","#000");
+        if(c.v!=null) g.append("text").attr("class","hm-val").attr("x",(cw-3)/2).attr("y",(ch-3)/2+4).attr("text-anchor","middle").style("fill",ink(cl)).text(fmt(c.v));
+        g.append("rect").attr("x",-1).attr("y",-1).attr("width",cw).attr("height",ch).style("fill","transparent")
+          .on("pointerenter pointermove",(ev)=>{
+            const tp=made.tip; tp.replaceChildren();
+            const add=(a,b)=>{const p=document.createElement("div");const x=document.createElement("span");x.className="k";x.textContent=a+" ";const z=document.createElement("b");z.textContent=b;p.append(x,z);tp.append(p);};
+            const hd=document.createElement("div");const hb=document.createElement("b");hb.textContent=lab(r.cross);hd.append(hb);tp.append(hd);
+            const sub=document.createElement("div");sub.className="k";sub.textContent=HM.vars.find(x=>x[0]===s.var)[1]+", next "+s.h+" month"+(s.h>1?"s":"")+(s.sample==="rt"?", 2002 on, real-time quintiles":", 1992–2026");tp.append(sub);
+            if(c.i<5){add("Quintile","Q"+(c.i+1)+(c.i===0?" (lowest signal)":c.i===4?" (highest signal)":""));
+              add("Mean vs usual",fmt((s.sample==="rt"?r.rt_mean:r.mean)[c.i]));add("Median vs usual",fmt((s.sample==="rt"?r.rt_med:r.med)[c.i]));
+              if(s.sample==="rt"&&r.rt_n)add("Months",String(r.rt_n[c.i]));}
+            else{add("Q5 − Q1 mean gap",fmt(c.v));add("Newey-West t",c.t==null?"—":d3.format(".2f")(c.t));}
+            if(s.sample==="full"){add("Usual return (all months)",fmt(r.all_mean)+" mean, "+fmt(r.all_med)+" median");}
+            tp.hidden=false; const box=el.getBoundingClientRect(); let x=ev.clientX-box.left+el.scrollLeft+14, yy=ev.clientY-box.top+14;
+            if(x+tp.offsetWidth>box.width+el.scrollLeft) x=x-tp.offsetWidth-28; tp.style.left=Math.max(0,x)+"px"; tp.style.top=yy+"px";})
+          .on("pointerleave",()=>{made.tip.hidden=true;});
+      });
+    });
+    el.append(made.tip);
+  }
+});
+</script>
+
+<script>
+dash.draw("exposure",(tb)=>{
+  tb.replaceChildren(); const d=dash.data("exposure"); if(d.status!=="ok")return;
+  const N=x=>x==null||x===""?null:+x, pct=v=>v==null?"—":(v>0?"+":"")+d3.format(".1f")(v).replace("-","−")+"%";
+  const lean=v=>v==null?"":v>=1.15?"lean in":v<=0.85?"hold less":"about normal";
+  d.data.map(r=>r.var==="p_rec"?{...r,signal:"Late cycle or recession probability"}:r).forEach(r=>{
+    const tr=document.createElement("tr"); tr.dataset.key=encodeURIComponent(String(r.var));
+    const t=N(r.tilt_target), e=N(r.extremes_target);
+    [r.signal,r.trade,String(r.h),r.quintile,pct(N(r.usual)),pct(N(r.in_group)),t==null?"—":d3.format(".2f")(t)+"×  "+lean(t),e==null?"—":d3.format(".2f")(e)+"×"]
+      .forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i===6){td.style.fontWeight="800";td.style.background=t!=null&&t<=0.85?"#FDE3DC":t!=null&&t>=1.15?"#E3F0E7":"#F3F0EB";}tr.append(td);});
+    tb.append(tr);
+  });
+});
+</script>
+
+<script>
+dash.draw("now",{
+  mount(el){const tip=document.createElement("div");tip.className="hm-tip";tip.hidden=true;return {tip};},
+  update(el,made){
+    const d=dash.data("indicators"); if(d.status==="loading")return;
+    el.replaceChildren();
+    if(d.status!=="ok"){const p=document.createElement("p");p.className="hm-note";p.textContent=d.status==="error"?"The data file could not be loaded.":"—";el.append(p);return;}
+    const J=x=>x==null||x===""?null:(typeof x==="string"?JSON.parse(x):x), N=x=>x==null||x===""?null:+x;
+    const order=["infl_dir","p_rec","dvix","infl_level"];
+    const rows=order.map(v=>d.data.find(r=>r.var===v)).filter(Boolean).map(r=>r.var==="p_rec"?{...r,name:"Late cycle or recession probability"}:r);
+    const W=el.clientWidth||900, narrow=W<760;
+    rows.forEach(r=>{
+      const unit=r.unit, val=N(r.value), hist=J(r.hist), cuts=J(r.cuts), recent=J(r.recent), dec=r.var==="infl_dir"?2:r.var==="infl_level"?2:1;
+      const fmt=v=>(v>0&&r.var!=="infl_level"&&r.var!=="p_rec"?"+":"")+d3.format("."+dec+"f")(v).replace("-","−")+unit;
+      const fchg=v=>v==null?"—":(v>0?"+":"")+d3.format("."+dec+"f")(v).replace("-","−")+" pp";
+      const card=document.createElement("div");card.className="hm-now-card";card.id="now-"+r.var;
+      const t=document.createElement("div");t.className="hm-now-text";
+      const h=document.createElement("h3");h.textContent=r.name;
+      const big=document.createElement("p");big.className="hm-now-big";
+      const bv=document.createElement("span");bv.dataset.source="indicators";bv.dataset.field="value";bv.dataset.where="var="+r.var;bv.textContent=fmt(val);big.append(bv);
+      const sub=document.createElement("p");sub.className="hm-now-sub";sub.textContent=r.asof;
+      const pos=document.createElement("p");pos.className="hm-now-pos";
+      const q=document.createElement("b");q.dataset.source="indicators";q.dataset.field="quintile";q.dataset.where="var="+r.var;q.textContent=r.quintile;
+      const pc=document.createElement("span");pc.dataset.source="indicators";pc.dataset.field="pct";pc.dataset.where="var="+r.var;pc.textContent=Math.round(N(r.pct)*100)+"th percentile";
+      pos.append(q,document.createTextNode(" · "),pc,document.createTextNode(" of months since 1992"));
+      const ch=document.createElement("p");ch.className="hm-now-chg";
+      [["1m","chg1"],["6m","chg6"],["12m","chg12"]].forEach(([l,f],i)=>{const s=document.createElement("span");s.dataset.source="indicators";s.dataset.field=f;s.dataset.where="var="+r.var;s.textContent=fchg(N(r[f]));ch.append(document.createTextNode((i?"   ":"Change: ")+l+" "),s);});
+      t.append(h,big,sub,pos,ch);
+      if(r.var==="dvix"&&r.mtd!=null&&r.mtd!==""){const m=document.createElement("p");m.className="hm-now-sub";const s=document.createElement("b");s.dataset.source="indicators";s.dataset.field="mtd";s.dataset.where="var=dvix";s.textContent=fmt(N(r.mtd));m.append(document.createTextNode("December so far (to "+r.mtd_date+"): "),s,document.createTextNode(", VIX at "+d3.format(".1f")(N(r.vix_level))));t.append(m);}
+      card.append(t);
+      const dw=narrow?Math.max(260,W-40):Math.max(300,W-300-260-60), dh=150, mL=22, mR=26, mT=22, mB=26;
+      const x=d3.scaleLinear().domain(d3.extent(hist.concat([val]))).nice().range([mL,dw-mR]);
+      const bins=d3.bin().domain(x.domain()).thresholds(x.ticks(30))(hist);
+      const y=d3.scaleLinear().domain([0,d3.max(bins,b=>b.length)]).range([dh-mB,mT]);
+      const curQ=+String(r.quintile).slice(1);
+      const svg=d3.create("svg").attr("width",dw).attr("height",dh).attr("role","img").attr("aria-label",r.name+": now "+fmt(val)+", "+r.quintile+", "+Math.round(N(r.pct)*100)+"th percentile of months since 1992.");
+      const edges=[x.domain()[0]].concat(cuts,[x.domain()[1]]);
+      for(let i=0;i<5;i++){svg.append("rect").attr("x",x(edges[i])).attr("y",mT-16).attr("width",Math.max(0,x(edges[i+1])-x(edges[i]))).attr("height",dh-mB-mT+16)
+        .style("fill",i+1===curQ?"#FBE38F":(i%2?"#F3F0EB":"#FBFAF8"));
+        svg.append("text").attr("x",(x(edges[i])+x(edges[i+1]))/2).attr("y",mT-4).attr("text-anchor","middle").style("font-size","11px").style("font-weight","700").style("fill","#4A4A4A").text("Q"+(i+1));}
+      svg.append("g").selectAll("rect").data(bins).join("rect").attr("x",b=>x(b.x0)+0.5).attr("y",b=>y(b.length)).attr("width",b=>Math.max(0,x(b.x1)-x(b.x0)-1)).attr("height",b=>y(0)-y(b.length)).style("fill","#9A948C")
+        .on("pointerenter pointermove",(ev,b)=>show(ev,[["Range",fmt(b.x0)+" to "+fmt(b.x1)],["Months",String(b.length)]]))
+        .on("pointerleave",hide);
+      svg.append("line").attr("x1",mL).attr("x2",dw-mR).attr("y1",y(0)).attr("y2",y(0)).style("stroke","#000").style("stroke-width",1.5);
+      svg.append("g").attr("transform","translate(0,"+(dh-mB)+")").call(d3.axisBottom(x).ticks(6).tickSize(4).tickFormat(v=>d3.format("~f")(v)+(unit===" pp"?"":unit))).call(g=>g.select(".domain").remove()).selectAll("text").style("font-size","11px");
+      const v12=N(r.v12);
+      if(v12!=null){svg.append("circle").attr("cx",x(v12)).attr("cy",y(0)-8).attr("r",6).style("fill","#fff").style("stroke","#000").style("stroke-width",2)
+        .on("pointerenter pointermove",ev=>show(ev,[["A year ago",fmt(v12)]])).on("pointerleave",hide);}
+      svg.append("line").attr("x1",x(val)).attr("x2",x(val)).attr("y1",mT-16).attr("y2",y(0)).style("stroke","#000").style("stroke-width",3);
+      svg.append("circle").attr("cx",x(val)).attr("cy",y(0)-8).attr("r",7).style("fill","#E8553A").style("stroke","#fff").style("stroke-width",2)
+        .on("pointerenter pointermove",ev=>show(ev,[["Now",fmt(val)],["Group",r.quintile],["Percentile",Math.round(N(r.pct)*100)+"th"]])).on("pointerleave",hide);
+      const dist=document.createElement("div");dist.className="hm-now-dist";dist.append(svg.node());card.append(dist);
+      const sw=narrow?Math.max(260,W-40):240, sh=150, sx=d3.scaleLinear().domain([0,recent.length-1]).range([10,sw-14]);
+      const ys=d3.extent(recent,p=>p[1]), pad=(ys[1]-ys[0])*0.2||1, sy=d3.scaleLinear().domain([ys[0]-pad,ys[1]+pad]).range([sh-28,16]);
+      const sp=d3.create("svg").attr("width",sw).attr("height",sh).attr("role","img").attr("aria-label",r.name+", last 12 months");
+      sp.append("text").attr("x",10).attr("y",10).style("font-size","11px").style("font-weight","700").style("fill","#4A4A4A").text("Last 12 months");
+      sp.append("path").attr("d",d3.line().x((p,i)=>sx(i)).y(p=>sy(p[1]))(recent)).style("fill","none").style("stroke","#000").style("stroke-width",2);
+      sp.selectAll("circle").data(recent).join("circle").attr("cx",(p,i)=>sx(i)).attr("cy",p=>sy(p[1])).attr("r",(p,i)=>i===recent.length-1?6:3.5)
+        .style("fill",(p,i)=>i===recent.length-1?"#E8553A":"#000").style("stroke","#fff").style("stroke-width",1.5)
+        .on("pointerenter pointermove",(ev,p)=>show(ev,[["Month",d3.timeFormat("%b %Y")(new Date(p[0]))],["Reading",fmt(p[1])]])).on("pointerleave",hide);
+      [[0,recent[0][0]],[recent.length-1,recent[recent.length-1][0]]].forEach(([i,dt],k)=>sp.append("text").attr("x",sx(i)).attr("y",sh-8).attr("text-anchor",k?"end":"start").style("font-size","11px").style("fill","#4A4A4A").text(d3.timeFormat("%b %y")(new Date(dt))));
+      const spk=document.createElement("div");spk.className="hm-now-spark";spk.append(sp.node());card.append(spk);
+      el.append(card);
+    });
+    function show(ev,pairs){const tp=made.tip;tp.replaceChildren();pairs.forEach(([a,b])=>{const p=document.createElement("div");const k=document.createElement("span");k.className="k";k.textContent=a+" ";const v=document.createElement("b");v.textContent=b;p.append(k,v);tp.append(p);});
+      tp.hidden=false;const box=el.getBoundingClientRect();let x=ev.clientX-box.left+14,yy=ev.clientY-box.top+14;if(x+tp.offsetWidth>box.width)x=x-tp.offsetWidth-28;tp.style.left=Math.max(0,x)+"px";tp.style.top=yy+"px";}
+    function hide(){made.tip.hidden=true;}
+    el.append(made.tip);
+  }
+});
+</script>
+
+<p class="foot">Static public copy of the heat-map dashboard. Study scored once on 8 Dec 2026 (January 1992 to September 2026);
+signal readings and target exposures use data through November 2026, with the late cycle or recession probability from the corrected cycle model of 11 Dec 2026.
+Research output, not investment advice. Charts drawn with <a href="https://d3js.org">D3</a> (ISC licence).</p>
+</div>
+<script>dash.load({"matrix": "data/matrix.json", "quintiles": "data/quintiles.json", "qcuts": "data/qcuts.json", "qepisodes": "data/qepisodes.json", "exposure": "data/exposure.json", "indicators": "data/indicators.json"});</script>
+</body></html>
