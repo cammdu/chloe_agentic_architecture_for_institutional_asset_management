@@ -65,7 +65,7 @@ DASH_CSS = """
 .dash-select{font:inherit;font-size:14px;padding:6px 10px}
 [data-draw]{max-width:100%}
 .hm-wrap{max-width:100%}
-.dash-skeleton{background:repeating-linear-gradient(90deg,#F3F0EB 0 40px,#FBFAF8 40px 80px)}
+.dl{margin-top:40px}\n.dl ul{padding-left:40px;font-size:15px;line-height:1.7;max-width:1000px}\n.dl a{color:#000;font-weight:700}\n.dash-skeleton{background:repeating-linear-gradient(90deg,#F3F0EB 0 40px,#FBFAF8 40px 80px)}
 """
 
 DATASETS = {  # dash source name -> (file in --results, published name)
@@ -103,6 +103,18 @@ def build_heatmap(results, indicators, d3):
 </head><body><div class="wrap">
 {nav("../")}
 {body}
+<section class="dl" id="download">
+<h2 class="hm-h2">Download the data</h2>
+<p class="hm-note">The files this page draws from, as JSON (one list of records each). Click a file name to download it.</p>
+<ul>
+<li><a href="json/matrix.json" download>matrix.json</a>: scoring results for every cross, signal and horizon (betas, t-stats, R², out-of-sample tests, stability). Feeds Map 1 and the two tables under it.</li>
+<li><a href="json/quintiles.json" download>quintiles.json</a>: each cross's return by signal quintile, versus its usual return, full sample and real-time. Feeds Map 2.</li>
+<li><a href="json/qcuts.json" download>qcuts.json</a>: the range of each signal in each quintile.</li>
+<li><a href="json/qepisodes.json" download>qepisodes.json</a>: months, separate episodes and the largest episode in each quintile.</li>
+<li><a href="json/indicators.json" download>indicators.json</a>: each signal's latest reading, history, percentile and quintile.</li>
+<li><a href="json/exposure.json" download>exposure.json</a>: current target exposure for each traded cross.</li>
+</ul>
+</section>
 <p class="foot">Static public copy of the heat-map dashboard. Study scored once on 8 Dec 2026 (January 1992 to September 2026);
 signal readings and target exposures use data through November 2026, with the late cycle or recession probability from the corrected cycle model of 11 Dec 2026.
 Research output, not investment advice. Charts drawn with <a href="https://d3js.org">D3</a> (ISC licence).</p>
