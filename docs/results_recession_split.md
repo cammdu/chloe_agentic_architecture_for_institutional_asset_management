@@ -22,6 +22,10 @@ walk-forward forecasts from 2002) for both corrected and raw PR15 at h3:
 | Late-cycle only | raw | 17 | 12 (5 have no prior) | 0.10 / 0.04 | 2y over Baa 12m, OOS R² 17.2%, CW p 0.002 |
 | Recession only | corrected | 13 | 0 (rebound pattern) | 0.05 / 0.09 | large over small caps 12m, negative: small caps win, OOS R² 18.3% |
 | Recession only | raw | 0 | 0 | 0.01 / 0.002 | 2y Treasuries over cash, CW p < 0.001, OOS R² 3% |
+| Late-cycle only | rule-out (this month) | 0 | 0 | 0.61 / 0.20 | none |
+| Recession only | rule-out (this month) | 36 | 0 (rebound pattern) | 0.13 / 0.08 | Baa over cash and 2y Treasuries 12m, OOS R² 11–15% |
+
+Rule-out rows added 17 Dec after the PR15 results (Chloe's rule to keep all three models).
 
 ## Reading
 
