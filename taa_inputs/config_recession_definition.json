@@ -1,0 +1,17 @@
+{
+  "_note": "Recession definition and NBER-only check (Chloe, 17 Dec 2026; to-do Priority 1 items 'Define recessions' and 'NBER-recession-only probability'). Written and committed before the split signals were run through the cross study. Earlier contact: the core TAA test (config_taa_core.json, run 17 Dec) showed late-cycle and recession phase returns pointing in opposite directions on Treasuries and cash vs Baa; that result motivated this split, so the comparison below is labelled post-hoc.",
+  "definition": {
+    "decision": "From now on the cycle signal is two signals, not one. 'Late cycle or recession probability' (P(Late-cycle) + P(Recession)) is kept on the heat map for continuity but is not used in new tests.",
+    "late_cycle": "P(Late-cycle): growth-cycle downturn (the OECD/replica downturn indicator) while NBER does not date a recession. Economic meaning: slowdown, tightening, spreads starting to widen. The signal for defensive tilts.",
+    "recession": "P(Recession) = probability that NBER dates the month as a recession (USREC = 1; the cycle key's Recession phase is exactly the NBER recession months). This is the 'NBER-recession-only probability' of the to-do list.",
+    "why": "Economically the two phases call for different positioning: in a slowdown defensive assets should beat credit and equities; by the time a recession is under way markets have usually priced it and start to recover. Adding the two probabilities mixes a defensive signal with a re-risk signal."
+  },
+  "model": "PR15 corrected, macro-only, h = 3 (the series behind the heat map); raw PR15 macro-only h = 3 as a check. Source: data/regime_model/taa_core/phase_probs.csv",
+  "check": "rerun the 8 Dec cross study unchanged (16 assets / 120 crosses, 12 industries / 66 crosses, horizons 1/3/6/12, same returns, other signals, tests and seeds) with p_rec replaced by P(Late-cycle) and, separately, by P(Recession); scripts/macro_followups/prec_variants.py",
+  "expected": {
+    "late_cycle": "the study's own p_rec mechanism prior: govt, cash, gold, credit_hi and defensive industries beat equity, credit_lo, real assets and cyclicals (positive beta on e.g. ust2-baa, cash-us_eq)",
+    "recession": "no prior written: the core test suggests reversal (credit and equities recovering), but that came from the results, so it is only reported"
+  },
+  "reported": "per signal and family: cells with BH q < 0.10, the reality-check p per horizon, the share of passing cells with the prior sign, the ust2-baa row, and the best out-of-sample crosses; side by side with the combined signal (pr15_corrected variant)",
+  "decision_rule": "none: this is the post-hoc robustness check the to-do list asked for. Any split signal that looks useful gets its own pre-registered out-of-sample test or forward test before it is used"
+}

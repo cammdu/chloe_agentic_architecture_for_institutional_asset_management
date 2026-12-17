@@ -1,0 +1,17 @@
+{
+  "_note": "Forward (paper) test of the late-cycle defensive signal (Chloe, 17 Dec 2026). Pre-registered and committed before the first forward position was recorded. Every month the positions are committed to git before that month's returns are known; nothing in these rules changes during the test.",
+  "why": "In the historical walk-forward test (config_late_cycle.json, commit faefa85) the signal passed under raw PR15 but not under corrected PR15, the model chosen in advance. Raw PR15 was picked after seeing that, so only data that did not exist when it was picked can confirm it.",
+  "candidate": "pr15_raw: raw PR15 macro-only, real-time P(Late-cycle) nowcast (h0)",
+  "also_logged": ["pr15_corrected (the original primary)", "rule_out (check)"],
+  "trade": "unchanged from config_late_cycle.json: basket = equal-weight average of cash-baa, ust2-baa, ust10-baa; position at decision month-end t = z-score of the signal against its expanding mean and sd from 1992 (min 60 months), capped at +/-1; held over month t+1; costs 8.33 bp per unit change in position",
+  "forecast": "unchanged: expanding OLS of the 3-month basket return on the signal (pairs whose window ended by t), against the expanding historical mean",
+  "first_decision_month": "2026-11-30 (its return month, Dec 2026, had not been looked at when this was written; about half of it had happened)",
+  "log": "taa_inputs/forward/late_cycle_forward_log.csv: one row per model and decision month with the signal, position and forecasts, written and committed before the return month ends where possible; realised returns are filled in afterwards and never change the position columns",
+  "inputs_each_month": "regime model holdout run for the new month (needs ALFRED vintages, i.e. the FRED API key) and the asset returns (FRED daily yields, French data)",
+  "reviews": {
+    "interim": "after 12 decision months (Nov 2026 - Oct 2027): reported only, no decision",
+    "verdict": "after 24 decision months (Nov 2026 - Oct 2028)"
+  },
+  "pass_rule": "pr15_raw becomes 'ready' if, over the 24 forward months, (a) the net return of its timing trade is positive and (b) the out-of-sample R2 of its 3-month basket forecast against the historical mean is positive. Both are reported with the historical 2002-2026 figures beside them; the forward window alone is too short for significance, so this is a confirmation of sign, not a proof",
+  "stop_rule": "if after 12 months the raw PR15 trade's cumulative net return is below -2 x its historical annual volatility (about -12.6%), the test is reported as failed early"
+}

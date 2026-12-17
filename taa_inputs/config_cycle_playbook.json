@@ -1,0 +1,123 @@
+{
+  "_note": "Cycle playbook (Chloe, 17 Dec 2026: 'tie in the signals that indicate returns for each asset class at each point in the cycle'). Written and committed before any phase-conditional return or slope was computed. Descriptive study: it maps evidence, it does not create a trading rule. Anything that looks useful goes through the pre-registered walk-forward pipeline before it can be traded.",
+  "window": {
+    "first_decision": "1992-01-31",
+    "last_decision": "2026-09-30",
+    "split_for_stability": "2008-12-31"
+  },
+  "horizons": [
+    3,
+    6
+  ],
+  "primary_horizon": 3,
+  "assets": [
+    "cash",
+    "ust2",
+    "ust5",
+    "ust10",
+    "aaa",
+    "baa",
+    "us_eq",
+    "us_small",
+    "europe",
+    "japan",
+    "em",
+    "commod",
+    "oil",
+    "metals",
+    "gold",
+    "g10fx"
+  ],
+  "returns": "h-month return over months t+1..t+h (t+2..t+h+1 for the monthly-average legs commod, metals, gold, as in config_crosses), in excess of cash over the same window. Cash itself: its own h-month return. Reported annualised (x 12/h).",
+  "phase": {
+    "primary": "point in time: the phase with the highest raw PR15 macro-only probability at h = 0 on decision date t (phase_probs.csv). Raw PR15 is used because it has no step fitted on final labels.",
+    "robustness": [
+      "corrected PR15 macro-only, h = 0, highest probability",
+      "rule-out macro-only, real-time, h = 0, highest probability (added 17 Dec, see amendments)",
+      "hindsight: the final cycle key (answer_keys.cycle_key, vintage 4 Dec 2026); reference only, not available in real time"
+    ],
+    "phases": [
+      "Recovery",
+      "Expansion",
+      "Late-cycle",
+      "Recession"
+    ],
+    "primary_from_17_dec": "corrected PR15 macro-only, frozen correction, h = 0, highest probability"
+  },
+  "part_A_phase_returns": {
+    "measure": "mean annualised excess return in each phase; Newey-West t (lags = h) of the mean; and of the difference from the all-months mean (regression on phase dummies vs constant)",
+    "also": "months and distinct episodes (runs of consecutive months) per phase; a phase cell with fewer than 3 episodes is flagged",
+    "priors": {
+      "_rule": "textbook investment clock, written before results; sign of the asset's excess return over cash, relative to its all-months mean",
+      "Recovery": {
+        "up": [
+          "equity",
+          "credit_lo"
+        ],
+        "down": []
+      },
+      "Expansion": {
+        "up": [
+          "equity",
+          "real"
+        ],
+        "down": [
+          "govt"
+        ]
+      },
+      "Late-cycle": {
+        "up": [
+          "govt",
+          "credit_hi",
+          "gold"
+        ],
+        "down": [
+          "equity",
+          "credit_lo"
+        ]
+      },
+      "Recession": {
+        "up": [
+          "govt",
+          "credit_hi",
+          "gold"
+        ],
+        "down": [
+          "equity",
+          "credit_lo",
+          "real"
+        ]
+      }
+    }
+  },
+  "part_B_signals_within_phase": {
+    "signals": [
+      "infl_dir",
+      "infl_level",
+      "dvix"
+    ],
+    "_why_these": "the three non-cycle signals of the 8 Dec study. The cycle probabilities define the phase, so they are not also used as signals inside it.",
+    "signal_scaling": "z-score over the whole window (as known at t: values are point in time; the scaling is full-sample and only rescales the slope)",
+    "model": "for each asset, signal and horizon, one pooled regression: r(t+h) = sum_p a_p D_p(t) + sum_p b_p D_p(t) x(t) + e; b_p = annualised excess return per 1 sd of the signal inside phase p; Newey-West t with lags = h",
+    "phase_difference_test": "Wald test that b_p is equal across the four phases (Newey-West covariance)",
+    "multiple_testing": "Benjamini-Hochberg q over all asset x phase cells within each (signal, horizon)",
+    "priors": "mechanism_priors of config_crosses.json for each signal, applied to asset vs cash; no phase-specific signal priors",
+    "stability": "same sign of b_p in 1992-2008 and 2009-2026 (each half needs at least 24 months in the phase)"
+  },
+  "labels": {
+    "indicates": "q < 0.10, sign as prior (or no prior), and same sign in both halves",
+    "hint": "p < 0.05 (unadjusted) and same sign in both halves, but not 'indicates'",
+    "none": "everything else"
+  },
+  "output": "data/regime_model/taa_core/cycle_playbook.json",
+  "amendments": [
+    {
+      "date": "2026-12-17",
+      "what": "Rule-out (macro-only, real-time, h = 0, highest probability) added as a further phase dating, after the first results were seen. Reason: Chloe's standing rule to keep corrected PR15, raw PR15 and rule-out as parallel options; it had been left out by mistake. Post-hoc: it does not change the primary (raw PR15) or any label rule."
+    },
+    {
+      "date": "2026-12-17",
+      "what": "Primary phase dating switched from raw PR15 to corrected PR15 (frozen correction) after results were seen, on Chloe's approval. Reason: raw PR15 picks the final-dated phase in 45% of months (1992-2024), barely above always guessing Expansion (40%), and its Expansion calls land on market tops (1999-2000, H1 2022); frozen corrected PR15 scores 57%, and 62% on its clean 2015-2024 holdout. Cost: its 4-parameter correction was fitted on 1992-2014 final dates, so those years use some hindsight. A yearly-refit point-in-time version was tried and scores worse (43%), because real-time cycle dates are heavily revised. Raw PR15, the refit version, rule-out and hindsight remain as checks. Label rules unchanged."
+    }
+  ]
+}

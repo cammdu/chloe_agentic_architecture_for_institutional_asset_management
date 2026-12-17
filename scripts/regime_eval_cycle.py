@@ -6,7 +6,8 @@ each month-end the forecast uses data as published on that date.
 --markov scores the earlier Markov-switching model (cycle_model.py) instead, for the record.
 --realtime trains each refit on the real-time cycle key as of the refit date (realtime_key.py; labels
 <= refit - 24 months) instead of the final key, from 1992 (first GDP and potential GDP vintages).
-Forecasts are always scored against the final reference key. Output: data/regime_model/eval_cycle_dev.csv with phase
+--macro-only drops the market inputs (yield curve, Baa spread, NFCI) from the direct model and adds _macro to the
+output name (Chloe, 17 Dec 2026). Forecasts are always scored against the final reference key. Output: data/regime_model/eval_cycle_dev.csv with phase
 probabilities at h = 0, 1, 3, the key, and log losses vs climatology (expanding phase shares of labels
 known at the decision date).
 """
@@ -28,7 +29,8 @@ WEIGHTS = {0: 0.2, 1: 0.5, 3: 0.3}
 SEED = 20261202
 
 
-def main(end: pd.Timestamp = DEV_END, markov: bool = False, realtime: bool = False) -> None:
+def main(end: pd.Timestamp = DEV_END, markov: bool = False, realtime: bool = False, macro_only: bool = False) -> None:
+    feats = cd.MACRO_FEATURES if macro_only else cd.FEATURES
     assert end < HOLDOUT_START, "the 2015-2026 holdout is sealed"
     store = PointInTimeStore()
     today = pd.Timestamp.today().normalize()
@@ -44,14 +46,14 @@ def main(end: pd.Timestamp = DEV_END, markov: bool = False, realtime: bool = Fal
             if markov:
                 cp = cm.fit_cycle_model(e, inputs.drivers(store, d), labels, seed=SEED, n_iter=1000, burn=300, thin=5)
             else:
-                cp = cd.fit_direct(cd.feature_frame(e, inputs.drivers(store, d)), labels, seed=SEED,
+                cp = cd.fit_direct(cd.feature_frame(e, inputs.drivers(store, d), feats), labels, seed=SEED,
                                    n_iter=1000, burn=300, thin=5)
             print(d.date(), "refit", flush=True)
         e, fv = inputs.cycle_evidence(store, d, fp)
         if markov:
             probs, _ = cm.filter_cycle(e, fv, inputs.drivers(store, d), cp, d, horizons=tuple(WEIGHTS), n_draws=50)
         else:
-            probs = cd.forecast(cd.feature_frame(e, inputs.drivers(store, d)), cp, d + pd.offsets.MonthEnd(0),
+            probs = cd.forecast(cd.feature_frame(e, inputs.drivers(store, d), feats), cp, d + pd.offsets.MonthEnd(0),
                                 horizons=tuple(WEIGHTS))
         known = key[key.index <= d - pd.DateOffset(months=ak.LABEL_LAG_MONTHS)]
         clim = known.value_counts(normalize=True).reindex(ak.PHASES).fillna(0).to_numpy()
@@ -70,6 +72,8 @@ def main(end: pd.Timestamp = DEV_END, markov: bool = False, realtime: bool = Fal
     df = pd.DataFrame(rows).set_index("date")
     out = Path("data/regime_model/eval_cycle_dev_markov.csv" if markov else
                "data/regime_model/eval_cycle_dev_realtime.csv" if realtime else "data/regime_model/eval_cycle_dev.csv")
+    if macro_only:
+        out = out.with_name(out.stem + "_macro.csv")
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(preserve(out))
     for name in ("ll", "ll_clim"):
@@ -78,4 +82,4 @@ def main(end: pd.Timestamp = DEV_END, markov: bool = False, realtime: bool = Fal
 
 
 if __name__ == "__main__":
-    main(markov="--markov" in sys.argv, realtime="--realtime" in sys.argv)
+    main(markov="--markov" in sys.argv, realtime="--realtime" in sys.argv, macro_only="--macro-only" in sys.argv)

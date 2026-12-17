@@ -35,7 +35,7 @@ and renormalised.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Sequence
+from typing import Dict, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -45,6 +45,10 @@ from .answer_keys import PHASES
 from .polya_gamma import pg1
 
 FEATURES = ("f", "f3", "f12", "gap_u", "dgap_u", "du12", "curve", "spread", "nfci")
+# Market-priced inputs (yield curve, Baa spread, NFCI). Dropped in the macro-only variant (Chloe, 17 Dec 2026)
+# so that regime probabilities used to study market signals are not built from those same market prices.
+MARKET_FEATURES = ("curve", "spread", "nfci")
+MACRO_FEATURES = tuple(f for f in FEATURES if f not in MARKET_FEATURES)
 PRIOR_VAR_SLOPE = 0.3
 PRIOR_VAR_INTERCEPT = 100.0
 MAX_LEAD = 6
@@ -52,14 +56,15 @@ FLOOR = 0.002
 TRAIN_START = pd.Timestamp("1970-01-31")
 
 
-def feature_frame(e: pd.DataFrame, drivers: pd.DataFrame) -> pd.DataFrame:
-    """Monthly feature table (unstandardised). Rows only where every feature exists."""
+def feature_frame(e: pd.DataFrame, drivers: pd.DataFrame, features: Sequence[str] = FEATURES) -> pd.DataFrame:
+    """Monthly feature table (unstandardised). Rows only where every requested feature exists.
+    features = MACRO_FEATURES gives the macro-only variant (no market inputs)."""
     X = pd.concat([e[["f", "gap_u", "dgap_u"]], drivers[["curve", "spread", "nfci"]]], axis=1, sort=True)
     X[["curve", "spread", "nfci"]] = X[["curve", "spread", "nfci"]].ffill()
     X["f3"] = X["f"].rolling(3).mean()
     X["f12"] = X["f"].rolling(12).mean()
     X["du12"] = X["gap_u"] - X["gap_u"].shift(12)
-    return X[list(FEATURES)].dropna()
+    return X[list(features)].dropna()
 
 
 def fit_mlogit(X: np.ndarray, y: np.ndarray, K: int, seed: int, n_iter: int = 2000, burn: int = 500,
@@ -93,9 +98,11 @@ class DirectParams:
     mean: np.ndarray                                   # (P-1,) training feature means
     sd: np.ndarray                                     # (P-1,)
     draws: Dict[int, np.ndarray] = field(default_factory=dict)   # lead L -> (M, P, K)
+    features: Tuple[str, ...] = FEATURES                          # columns the model was fitted on
 
     def design(self, X: pd.DataFrame) -> np.ndarray:
-        z = (X[list(FEATURES)].to_numpy(float) - self.mean) / self.sd
+        cols = list(getattr(self, "features", FEATURES))         # params pickled before 17 Dec 2026 lack it
+        z = (X[cols].to_numpy(float) - self.mean) / self.sd
         return np.c_[np.ones(len(z)), z]
 
     def predict(self, x_row: np.ndarray, lead: int) -> np.ndarray:
@@ -114,7 +121,8 @@ def fit_direct(X: pd.DataFrame, phase: pd.Series, seed: int = 20261202, leads: S
     X = X[X.index >= TRAIN_START]
     y_all = phase.map(PHASES.index)
     base = X.loc[X.index.isin(y_all.index)]
-    p = DirectParams(mean=base.to_numpy(float).mean(0), sd=base.to_numpy(float).std(0, ddof=1))
+    p = DirectParams(mean=base.to_numpy(float).mean(0), sd=base.to_numpy(float).std(0, ddof=1),
+                     features=tuple(X.columns))
     for L in leads:
         target = (X.index + pd.offsets.MonthEnd(L)) if L else X.index
         y = y_all.reindex(target)

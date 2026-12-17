@@ -38,3 +38,15 @@ def test_forecast_uses_lead_from_last_feature_month():
     x = p.design(X.iloc[[-1]])[0]
     assert np.allclose(out[0], p.predict(x, 1)) and np.allclose(out[3], p.predict(x, 4))
     assert all(abs(v.sum() - 1) < 1e-9 and v.min() >= cd.FLOOR / (1 + 4 * cd.FLOOR) for v in out.values())
+
+
+def test_macro_only_variant_ignores_market_inputs():
+    e, drv, phase = _synthetic()
+    X = cd.feature_frame(e, drv, cd.MACRO_FEATURES)
+    assert list(X.columns) == list(cd.MACRO_FEATURES) and not set(cd.MARKET_FEATURES) & set(X.columns)
+    p = cd.fit_direct(X, phase, seed=1, leads=(0,), n_iter=200, burn=50, thin=5)
+    assert p.features == cd.MACRO_FEATURES and p.draws[0].shape[1] == len(cd.MACRO_FEATURES) + 1
+    # changing the market inputs leaves the macro-only forecast unchanged
+    drv2 = drv * 10 + 3
+    X2 = cd.feature_frame(e, drv2, cd.MACRO_FEATURES)
+    assert np.allclose(p.design(X), p.design(X2))
