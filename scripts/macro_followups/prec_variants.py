@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 os.chdir(ROOT); sys.path[:0] = [str(ROOT / "scripts"), str(ROOT)]
 SAVED = ROOT / "data/regime_model/macro_crosses_8dec"
 COLS = {"pr15_raw": "pr15_direct_h3_macro_only", "pr15_corrected": "pr15_corrected_h3_macro_only", "rule_out": "rule_out_h0_macro_only"}
+# split signals (config_recession_definition.json): run with data/regime_model/taa_core/split_signals.csv
+COLS.update({"pr15_corrected_late": "pr15_corrected_late_h3", "pr15_corrected_rec": "pr15_corrected_rec_h3",
+             "pr15_raw_late": "pr15_raw_late_h3", "pr15_raw_rec": "pr15_raw_rec_h3"})
 L = pd.read_csv(sys.argv[1], index_col=0, parse_dates=True)
 variants = sys.argv[2:] or ["current", *COLS]
 
