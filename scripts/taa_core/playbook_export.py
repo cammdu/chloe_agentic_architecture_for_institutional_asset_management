@@ -54,11 +54,11 @@ for h in C["horizons"]:
     same = np.sign(b).nunique(axis=1) == 1
     for (g, a, p), v in b[(n >= 2) & same].iterrows():
         rows.append({"kind": "cons", "id": f"cons|{h}|{g}|{a}|{p}", "h": h, "signal": g, "asset": a, "phase": p,
-                     "n_ok": int(n[(g, a, p)]), "b_raw": clean(v.get("pr15_raw")), "b_corr": clean(v.get("pr15_corrected")),
-                     "b_hind": clean(v.get("hindsight"))})
+                     "n_ok": int(n[(g, a, p)]), "n_models": int(b.shape[1]), "b_raw": clean(v.get("pr15_raw")), "b_corr": clean(v.get("pr15_corrected")),
+                     "b_corr_rt": clean(v.get("pr15_corrected_rt")), "b_ro": clean(v.get("rule_out")), "b_hind": clean(v.get("hindsight"))})
 
 cur = J["current"]
-for m in ("pr15_raw", "pr15_corrected"):
+for m in ("pr15_raw", "pr15_corrected", "pr15_corrected_rt", "rule_out"):
     rows.append({"kind": "now", "id": f"now|{m}", "model": m, "date": cur[m]["date"], **{f"p_{p}": cur[m][p] for p in C["phase"]["phases"]}})
 V = pd.read_csv(ROOT / "data/regime_model/macro_crosses/variables.csv", index_col=0, parse_dates=True)
 T0, T1 = pd.Timestamp(C["window"]["first_decision"]), pd.Timestamp(C["window"]["last_decision"])

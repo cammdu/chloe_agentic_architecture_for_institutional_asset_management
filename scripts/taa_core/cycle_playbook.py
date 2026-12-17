@@ -60,7 +60,7 @@ def episodes(mask):
 def phases():
     P = pd.read_csv(D / "taa_core/phase_probs.csv", index_col=0, parse_dates=True)
     out = {}
-    for name in ("pr15_raw", "pr15_corrected"):
+    for name in ("pr15_raw", "pr15_corrected", "pr15_corrected_rt", "rule_out"):
         F = P[[f"{name}|{p}|h0" for p in PH]].dropna()
         F.columns = PH
         out[name] = F.idxmax(axis=1)
@@ -187,7 +187,7 @@ def main():
             out["phase_equal_tests"] += [dict(w, model=name) for w in walds]
     pp = pd.read_csv(D / "taa_core/phase_probs.csv", index_col=0, parse_dates=True)
     last = pp.index[-1]
-    for name in ("pr15_raw", "pr15_corrected"):
+    for name in ("pr15_raw", "pr15_corrected", "pr15_corrected_rt", "rule_out"):
         out["current"][name] = {"date": str(last.date()), **{p: float(pp.loc[last, f"{name}|{p}|h0"]) for p in PH}}
     zlast = {}
     for sig in SIGS:

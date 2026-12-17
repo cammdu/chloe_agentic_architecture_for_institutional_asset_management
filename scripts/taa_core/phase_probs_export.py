@@ -28,6 +28,20 @@ def pr15_macro():
     Y = {h: np.array([ak.PHASES.index(key[t]) for t in (dv["idx"] + pd.offsets.MonthEnd(h) if h else dv["idx"])]) for h in (0, 1, 3)}
     th = cal.fit(np.vstack([dv["ens"][h] for h in (0, 1, 3)]), np.concatenate([Y[h] for h in (0, 1, 3)]))
     res = {}
+    # pr15_corrected_rt (Chloe, 17 Dec 2026): the same correction, refitted each January on settled forecasts
+    # (target <= d - 24 months) labelled with the real-time cycle key as of d (calibration.walk_forward);
+    # identity until 60 settled forecasts per horizon exist. Fully point in time; the frozen version is kept.
+    from regime_calibrate_cycle import label_fn
+    allidx = out["dev"]["idx"].append(out["hold"]["idx"])
+    Pall = {h: np.vstack([out["dev"]["ens"][h], out["hold"]["ens"][h]]) for h in (0, 1, 3)}
+    order = np.argsort(allidx.values, kind="stable")
+    allidx, Pall = allidx[order], {h: v[order] for h, v in Pall.items()}
+    keep = ~allidx.duplicated(keep="last")
+    allidx, Pall = allidx[keep], {h: v[keep] for h, v in Pall.items()}
+    Qrt, rtlog = cal.walk_forward(allidx, Pall, label_fn(store))
+    for h in H:
+        res[("corr_rt", h)] = pd.DataFrame(Qrt[h], index=allidx, columns=ak.PHASES)[R4].groupby(level=0).last().sort_index()
+    print("rt refits:", [(str(d.date()), n) for d, n, _ in rtlog][:12], "...", len(rtlog))
     for kind in ("direct", "corr"):
         for h in H:
             parts = []
@@ -40,7 +54,7 @@ def pr15_macro():
 
 cols = {}
 for (kind, h), F in pr15_macro().items():
-    name = "pr15_corrected" if kind == "corr" else "pr15_raw"
+    name = {"corr": "pr15_corrected", "corr_rt": "pr15_corrected_rt", "direct": "pr15_raw"}[kind]
     for ph in R4: cols[f"{name}|{ph}|h{h}"] = F[ph]
 ro = pd.read_csv(D / "rule_out_realtime.csv", header=[0, 1], index_col=0, parse_dates=True)["macro_only_realtime"][R4]
 ro = ro.clip(lower=0.002); ro = ro.div(ro.sum(axis=1), axis=0)
