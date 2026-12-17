@@ -14,7 +14,8 @@ MODELS = ["pr15_raw", "pr15_corrected", "rule_out"]
 CROSSES = ["cash-baa", "ust2-baa", "ust10-baa"]
 COST = {k: v["cost_bp"] for k, v in json.load(open(ROOT / "taa_inputs/config_crosses.json"))["assets"].items()}
 CB = float(np.mean([(COST[c.split("-")[0]] + COST[c.split("-")[1]]) / 1e4 for c in CROSSES]))
-R = pd.read_csv(D / "macro_crosses_8dec/asset_returns.csv", index_col=0, parse_dates=True); R.index = R.index + pd.offsets.MonthEnd(0)
+_live = D / "taa_core/live/basket_returns.csv"   # refreshed monthly by forward_monthly.py; same construction as the 8 Dec file
+R = pd.read_csv(_live if _live.exists() else D / "macro_crosses_8dec/asset_returns.csv", index_col=0, parse_dates=True); R.index = R.index + pd.offsets.MonthEnd(0)
 PP = pd.read_csv(D / "taa_core/phase_probs.csv", index_col=0, parse_dates=True)
 COLS = ["decision_month", "model", "late_prob", "z", "position", "forecast_3m", "hist_mean_3m", "recorded_at",
         "ret_next_month", "pnl_net", "ret_3m", "filled_at"]
