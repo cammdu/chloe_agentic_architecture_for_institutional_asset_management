@@ -1,0 +1,4 @@
+decision_month,model,late_prob,z,position,forecast_3m,hist_mean_3m,recorded_at,ret_next_month,pnl_net,ret_3m,filled_at
+2026-11-30,pr15_corrected,0.1418,-0.693,-0.693,-0.0516,-0.0403,2026-12-17T10:05:11Z,,,,
+2026-11-30,pr15_raw,0.3602,0.209,0.209,-0.0342,-0.0403,2026-12-17T10:05:11Z,,,,
+2026-11-30,rule_out,0.1809,-0.629,-0.629,-0.0499,-0.0403,2026-12-17T10:05:11Z,,,,
