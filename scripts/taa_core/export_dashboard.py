@@ -39,3 +39,19 @@ meta = [{"label": "Pre-registration", "value": "taa_inputs/config_taa_core.json,
         {"label": "export_dashboard.py", "value": Path(__file__).read_text(), "type": "code", "lang": "python"}]
 json.dump({"rows": rows, "meta": meta}, open(sys.argv[1], "w"))
 print(len(rows))
+
+# late-cycle out-of-sample test (config_late_cycle.json), appended as its own file when asked
+if len(sys.argv) > 2:
+    L = json.load(open(D / "late_cycle.json")); P = {(r["model"], r["h"], r["cross"]): r for r in L["rows"]}
+    lrows = []
+    for m in ("pr15_corrected", "pr15_raw", "rule_out"):
+        t = L["trades"][m]; row = dict(id=m, model=m)
+        for h in (1, 3, 12):
+            b = P[(m, h, "basket")]; row.update({f"oos{h}": r4(b["oos_r2"]), f"cw{h}": r4(b["cw_p"]), f"beta{h}": r4(b["beta"]), f"prot{h}": r4(b["p_rot"])})
+        row.update(sharpe=r4(t["sharpe_net"]), t_net=round(t["t_net"], 2), ann_net=r4(t["ann_net"]), turnover=round(t["turnover_pa"], 2), pos_now=r4(t["pos_now"]), months=t["months"], first=t["first"], last=t["last"])
+        lrows.append(row)
+    lrows.append(dict(id="verdict", model="verdict", ready=L["verdict"]["ready"], robust=L["verdict"]["robust"]))
+    lmeta = [{"label": "Pre-registration", "value": "taa_inputs/config_late_cycle.json, commit d4e2af7 (17 Dec 2026, before any result)"},
+             {"label": "late_cycle_test.py", "value": (ROOT / "scripts/taa_core/late_cycle_test.py").read_text(), "type": "code", "lang": "python"}]
+    json.dump({"rows": lrows, "meta": lmeta}, open(sys.argv[2], "w"))
+    print("late rows", len(lrows))
