@@ -933,14 +933,51 @@ def _pct(x: float, d: int = 2) -> str:
     return "n/a" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{100 * x:.{d}f}%"
 
 
+def _cycle_regime_section(info: Dict[str, Any], as_of: str) -> List[str]:
+    """Report section for a business-cycle regime model (phase probabilities, late cycle and recession apart)."""
+    phases = list(info["now"])
+    ahead = info.get("three_months_ahead")
+    lines = [f"## Business-cycle regime: {info['name']}", "",
+             f"{info['detail']} Inputs: {info['inputs']}.", "",
+             f"Latest reading: **{info['last_month']}**. Late cycle and recession are separate phases: "
+             "Recession means an NBER recession, Late cycle means growth turning down without one.", ""]
+    stale = (pd.Timestamp(as_of) + pd.offsets.MonthEnd(0)).to_period("M") - pd.Timestamp(info["last_month"]).to_period("M")
+    if stale.n > 0:
+        lines += [f"The reading is {stale.n} month{'s' if stale.n > 1 else ''} older than the as-of date; the "
+                  "regime signal carries it forward. Refresh it with the monthly export (see "
+                  "regime_model/phase_probs.py).", ""]
+    lines += ["| Phase | Now | 3 months ahead |", "|---|---:|---:|"]
+    for ph in phases:
+        lines.append(f"| {ph} | {_pct(info['now'][ph], 0)} | {_pct(ahead[ph], 0) if ahead else 'n/a'} |")
+    lines += ["", "Last six months (nowcast):", "",
+              "| Month | " + " | ".join(phases) + " | Most likely |", "|---|" + "---:|" * len(phases) + "---|"]
+    for row in info["history"]:
+        top = max(phases, key=lambda ph: row[ph])
+        lines.append(f"| {row['month'][:7]} | " + " | ".join(_pct(row[ph], 0) for ph in phases) + f" | {top} |")
+    lines += ["",
+              f"How often the most likely phase was right, against the final NBER and CBO dates: "
+              f"{info['accuracy']}. Always saying Expansion would have scored {info['always_expansion_accuracy']}.",
+              "",
+              "The model reads where the economy is now; it does not forecast markets. Markets usually move "
+              "before the macro data do, so equities tend to have fallen before a recession call and to recover "
+              "after it. The regime signal tilts by the probability-weighted average of the REGIME_TILTS in "
+              "config.yaml.", ""]
+    return lines
+
+
 def write_taa_report(
     output_dir: str | Path,
     recommendation: Dict[str, Any],
     backtest: Optional[BacktestResult] = None,
     attribution: Optional[pd.DataFrame] = None,
     data_label: str = "",
+    regime_info: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Path]:
-    """Write taa_recommendation.json, taa_backtest.json and taa_report.md."""
+    """Write taa_recommendation.json, taa_backtest.json and taa_report.md.
+
+    regime_info names the regime model behind the regime signal (see regime_model.phase_probs.describe);
+    with phase probabilities it adds a section showing each phase, late cycle and recession separately.
+    """
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths: Dict[str, Path] = {}
@@ -951,9 +988,11 @@ def write_taa_report(
     if data_label:
         lines += [f"*Data: {data_label}*", ""]
     rec = recommendation
+    model_name = (regime_info or {}).get("name") or rec.get("regime_model") or "not stated"
+    lines += [f"*Regime model: {model_name}*", ""]
     lines += [
         f"## Recommendation at {rec['as_of_date']} (horizon {rec['horizon_months']} months)", "",
-        f"Macro regime: **{rec['regime'] or 'unclassified'}**. "
+        f"Regime: **{rec['regime'] or 'unclassified'}** ({model_name}). "
         f"Expected active return {_pct(rec['expected_active_return_ann'])} a year at an ex-ante tracking error of "
         f"{_pct(rec['ex_ante_tracking_error'])} (budget {_pct(rec['tracking_error_budget'])}). "
         f"Trading to these weights turns over {_pct(rec['one_way_turnover'], 1)} of the portfolio and costs "
@@ -970,6 +1009,8 @@ def write_taa_report(
             f"{f(s.get('carry'))} | {f(s.get('regime'))} |"
         )
     lines += ["", "Signal columns are z-scores: positive favours an overweight.", ""]
+    if regime_info and regime_info.get("kind") == "cycle_phase_probabilities":
+        lines += _cycle_regime_section(regime_info, rec["as_of_date"])
 
     if backtest is not None:
         m = backtest.metrics
@@ -1101,11 +1142,24 @@ def run_tactical_allocation(
     current_weights: Optional[pd.Series] = None,
     with_attribution: bool = True,
     data_label: str = "",
+    regime_info: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Recommendation, walk-forward backtest, signal attribution and report in one call."""
+    """Recommendation, walk-forward backtest, signal attribution and report in one call.
+
+    regime_info names the regime model (e.g. from regime_model.phase_probs.regime_frame); without it the
+    report names the built-in rules, or an unnamed external regime if the inputs carry one.
+    """
+    if regime_info is None:
+        regime_info = ({"name": "built-in regime rules (Task 20 thresholds in config.yaml)"}
+                       if inputs.regimes is None and inputs.regime_probabilities is None
+                       else {"name": "external regime (model not named)"})
     policy = load_policy_weights(config, final_weights_path)
     rec = current_recommendation(inputs, config, policy=policy, current_weights=current_weights)
+    rec["regime_model"] = regime_info.get("name")
+    if regime_info.get("kind") == "cycle_phase_probabilities":
+        rec["regime_model_detail"] = {k: regime_info[k] for k in
+                                      ("model", "last_month", "now", "three_months_ahead", "source_file")}
     bt = run_taa_backtest(inputs, config, policy=policy)
     attr = signal_attribution(inputs, config, policy=policy) if with_attribution else None
-    paths = write_taa_report(output_dir, rec, bt, attr, data_label=data_label)
+    paths = write_taa_report(output_dir, rec, bt, attr, data_label=data_label, regime_info=regime_info)
     return {"recommendation": rec, "backtest": bt, "attribution": attr, "paths": paths}
