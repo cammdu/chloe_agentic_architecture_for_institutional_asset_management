@@ -1,0 +1,29 @@
+{
+  "_note": "Focused out-of-sample test of the late-cycle defensive signal (Chloe, 17 Dec 2026). Pre-registered: written and committed before any walk-forward forecast, out-of-sample score or trade of this signal was computed. Earlier contact: the full-sample phase deviations of these crosses (config_taa_core.json run, commit 5036ca7) showed Treasuries and cash beating Baa in Late-cycle (corrected PR15, 3 months: cash-baa +16%/yr p 0.049, ust2-baa +16% p 0.044). The expected sign (+) was itself pre-registered in config_taa_core.json before that run. This test was chosen after seeing that result.",
+  "signal": "P(Late-cycle), real-time nowcast (h0) of the regime model, known at month-end t",
+  "models": {"primary": "pr15_corrected (macro-only)", "checks": ["pr15_raw (macro-only)", "rule_out (macro-only, as published)"]},
+  "source": "data/regime_model/taa_core/phase_probs.csv (same series as the core TAA test)",
+  "crosses": ["cash-baa", "ust2-baa", "ust10-baa"],
+  "basket": "PRIMARY: 'defensive vs credit' = equal-weight average of the three cross returns, so no single cross is picked",
+  "expected_sign": "+ (higher late-cycle probability -> Treasuries and cash beat Baa)",
+  "horizons": {"primary": 3, "robustness": [1, 12]},
+  "cross_return": "A minus B: prod(1 + r_A) - prod(1 + r_B) over months t+1..t+h, annualised by 12/h; 8 Dec study returns",
+  "walk_forward": {
+    "fit": "expanding-window OLS of the h-month return on the signal from 1992-01, at month-end t using only pairs whose return window ended by t; minimum 60 pairs",
+    "benchmark": "expanding historical mean of the same return (same pairs)",
+    "forecasts_from": "2002-01-31",
+    "scores": "OOS R2 = 1 - SSE(model)/SSE(benchmark); Clark-West test one-sided, Newey-West lag h"
+  },
+  "trade": {
+    "rule": "monthly; position in the basket (long the defensive legs, short Baa) = z-score of the signal against its expanding mean and sd up to t (from 1992, minimum 60 months), capped at +/-1; held over month t+1. This is a pure timing leg around a zero position",
+    "costs": "per unit change in position, sum of the two legs' cost_bp from config_crosses.json (cash 0, ust2 5, ust10 5, baa 5 bp), averaged over the basket",
+    "scores": "annualised mean, volatility, net Sharpe and Newey-West t (lag 3) of the net monthly timing return, 2002-01 to the last month",
+    "from": "2002-01-31"
+  },
+  "in_sample_check": "full-sample standardised beta of the h-month basket return on the signal, rotation p (every circular shift of at least 24 months), as in config_taa_core.json",
+  "pass_rule": {
+    "ready": "primary basket, primary model, h = 3: OOS R2 > 0 AND Clark-West p < 0.05 AND net Sharpe of the timing trade > 0",
+    "robust": "additionally the full-sample beta is positive under both check models and the Clark-West p < 0.10 under at least one of them",
+    "otherwise": "stays 'promising'; reported as is, nothing tuned"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "_note": "Core TAA crosses by cycle phase and the macro-vs-market gap (Chloe, 17 Dec 2026). Pre-registered: written and committed before any phase-conditional return, gap series or gap regression was computed. Earlier contact with the data: the 8 Dec cross study and the 17 Dec model-variant reruns reported predictive betas of the late-cycle-or-recession probability for these same ten crosses (e.g. ust2-baa, cash-baa, ust5-aaa); phase-conditional means and the gap signal have not been looked at.",
+  "assets": {"cash": "3m T-bill (DTB3)", "ust2": "2y Treasuries (short)", "ust10": "10y Treasuries (bonds, duration)", "baa": "Baa corporates (credit)", "us_eq": "US equities"},
+  "asset_returns": "data/regime_model/macro_crosses_8dec/asset_returns.csv (same series as the 8 Dec study)",
+  "crosses": ["cash-ust2", "cash-ust10", "cash-baa", "cash-us_eq", "ust2-ust10", "ust2-baa", "ust2-us_eq", "ust10-baa", "ust10-us_eq", "baa-us_eq"],
+  "cross_return": "A minus B: prod(1 + r_A) - prod(1 + r_B) over months t+1..t+h, annualised by 12/h",
+  "horizons": {"primary": 3, "robustness": [1, 12]},
+  "window": {"first_decision": "1992-01-31", "last_decision": "last month whose h-month return window is complete", "oos_first": "2002-01-31"},
+  "phases": ["Recovery", "Expansion", "Late-cycle", "Recession"],
+  "regime_models": {
+    "primary": "PR15 corrected, macro-only, real-time nowcast (h0) phase probabilities: 1992-2014 walk-forward dev run + 2015-2026 holdout run, frozen correction fitted on 1992-2014",
+    "checks": ["PR15 raw (direct), macro-only, real-time h0", "rule-out, macro-only, as published (ALFRED vintages) h0"]
+  },
+  "phase_priors": {
+    "_rule": "sign of (mean h-month cross return when in phase k) minus (unconditional mean); + means A beats B by more than usual; 0 = no prior, left out of the alignment test. Written before any result.",
+    "Recovery":  {"cash-ust2": 0, "cash-ust10": 0, "cash-baa": -1, "cash-us_eq": -1, "ust2-ust10": 0, "ust2-baa": -1, "ust2-us_eq": -1, "ust10-baa": -1, "ust10-us_eq": -1, "baa-us_eq": -1},
+    "Expansion": {"cash-ust2": 1, "cash-ust10": 1, "cash-baa": 0, "cash-us_eq": -1, "ust2-ust10": 1, "ust2-baa": -1, "ust2-us_eq": -1, "ust10-baa": -1, "ust10-us_eq": -1, "baa-us_eq": -1},
+    "Late-cycle": {"cash-ust2": 0, "cash-ust10": 1, "cash-baa": 1, "cash-us_eq": 1, "ust2-ust10": 0, "ust2-baa": 1, "ust2-us_eq": 0, "ust10-baa": 1, "ust10-us_eq": 0, "baa-us_eq": 0},
+    "Recession": {"cash-ust2": -1, "cash-ust10": -1, "cash-baa": 0, "cash-us_eq": 1, "ust2-ust10": -1, "ust2-baa": 1, "ust2-us_eq": 1, "ust10-baa": 1, "ust10-us_eq": 1, "baa-us_eq": 1},
+    "_reasons": {
+      "Recovery": "spreads tighten and earnings rebound: equities beat everything, credit beats Treasuries and cash; rates near the low, no duration prior",
+      "Expansion": "growth above trend and policy rates rising: equities beat cash and bonds, credit carry beats Treasuries, short beats long duration",
+      "Late-cycle": "tightening and slowing growth: cash beats duration and credit, spreads start to widen so Treasuries beat credit; equity vs Treasuries and curve shape ambiguous",
+      "Recession": "rates fall and spreads widen: Treasuries beat cash and credit, long beats short, everything defensive beats equities, credit beats equities"
+    }
+  },
+  "market_recession_probability": {
+    "target": "USREC = 1 in any of months t+1..t+12 (NBER, final dates)",
+    "model": "probit on the 10y-3m Treasury spread (GS10 - TB3MS) and the Baa-10y spread (BAA - GS10), month-end t; expanding window from 1960-01, refitted each month using only outcome windows that closed at least 12 months before t (s <= t-24), to allow for NBER announcement lags",
+    "caveat": "NBER dates are final, not as announced; the 12-month buffer covers most announcement lags"
+  },
+  "macro_probability": "PR15 corrected macro-only P(Late-cycle) + P(Recession) at h3, the series used in the heat map",
+  "gap": "residual of an expanding-window OLS of logit(macro probability) on logit(market probability), using pairs up to and including t (both known at t), minimum 60 months; standardised by the expanding sd of past residuals. Positive gap = the macro data see more downturn risk than the curve and spreads price",
+  "gap_priors": {"_rule": "sign of the predictive beta of the gap at t on the h-month cross return; + = A beats B when the gap is positive",
+    "cash-ust2": -1, "cash-ust10": -1, "cash-baa": 0, "cash-us_eq": 1, "ust2-ust10": -1, "ust2-baa": 1, "ust2-us_eq": 1, "ust10-baa": 1, "ust10-us_eq": 1, "baa-us_eq": 1,
+    "_reason": "if the downturn the macro data see is not priced, rates fall (duration wins), spreads widen and equities fall as it gets priced"},
+  "statistics": {
+    "phase_means": "OLS of the cross return on the four phase probabilities without intercept gives the mean in each phase; reported as deviation from the unconditional mean, annualised",
+    "rotation_test": "null distribution from every circular shift of the regime (or gap) series against the returns by at least 24 months from zero; keeps the autocorrelation of both series; two-sided p per cell, one-sided for the alignment statistics",
+    "newey_west": "HAC t-statistics with lag 2h, reported alongside",
+    "per_cross_phase_test": "phase matters: probability-weighted sum of squared phase deviations, rotation p, Holm over the 10 crosses",
+    "alignment_phase": "PRIMARY TEST 1: mean over cells with a nonzero prior of prior sign x phase deviation / sd of the cross return; rotation p (one-sided)",
+    "alignment_gap": "PRIMARY TEST 2: mean over crosses with a nonzero prior of prior sign x standardised gap beta; rotation p (one-sided)",
+    "gap_per_cross": "standardised beta, NW t, rotation p, Holm over the 10 crosses; walk-forward OOS R2 from 2002 against the expanding historical mean, Clark-West p",
+    "gap_comparison": "the same per-cross betas for the macro probability alone and the market probability alone, to show what the gap adds"
+  },
+  "decision_rules": {
+    "phase_framework": "supported if primary test 1 has p < 0.05 under the primary model; robust if p < 0.10 under both check models as well",
+    "gap_signal": "candidate for the TAA layer if primary test 2 has p < 0.05 at h = 3 and the OOS R2 averaged over the crosses with a prior is positive",
+    "otherwise": "reported as no evidence; nothing is tuned after seeing the results"
+  }
+}
